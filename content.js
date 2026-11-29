@@ -67,6 +67,36 @@ window.CONTENT = {
 
   // ---------- Vårt fotballspråk: begreper med videoeksempler ----------
   // Videoene er lenker til YouTube (andres innhold) – vi viser dem, vi laster dem ikke opp.
+  // Periodeplan 2027: ett tema per periode, ett undertema per uke. Uke 1 starter mandag 4. januar.
+  planStart: "2027-01-04",
+  plan: [
+    { id: "P1", name: "Oppstart", weeks: [
+      { w: 1, sub: "Bli kjent", focus: "Hils på alle, lær PULS og spill masse.", words: [] } ] },
+    { id: "P2", name: "Spille oss fremover i banen", weeks: [
+      { w: 2, sub: "Keeperen er med", focus: "Når de presser likt antall, er keeperen den ledige.", words: ["frimann", "spillbar"] },
+      { w: 3, sub: "Lokk dem inn", focus: "Trekk presset mot deg – og spill til den som blir ledig.", words: ["tiltrekk", "aapen", "lengste", "naermeste"] },
+      { w: 4, sub: "Inn i mellomrommet", focus: "Ta imot mellom leddene deres og vend opp.", words: ["rom", "touchfrem", "skjerm"] },
+      { w: 5, sub: "Forbi linjen", focus: "Spill forbi en hel linje – eller løp i bakrommet.", words: ["rom", "aapen"] } ] },
+    { id: "P3", name: "Omstillinger", weeks: [
+      { w: 6, sub: "Klar før vi mister den", focus: "Stå i balanse – så vi kan gå rett i gjenpress.", words: ["balanse", "gjenpress"] },
+      { w: 7, sub: "Først på ballen", focus: "Vinn nullsituasjonene og andreballene.", words: ["skjerm", "gjenpress"] },
+      { w: 8, sub: "Vunnet – og fremover", focus: "Når vi vinner ballen: første touch og første pasning fremover.", words: ["touchfrem", "aapen"] } ] },
+    { id: "P4", name: "Høyt press", weeks: [
+      { w: 9, sub: "Når skal vi gå?", focus: "Kjenn pressignalene og styr dem dit vi vil.", words: ["gjenpress"] },
+      { w: 10, sub: "Hele laget flytter", focus: "Alle går sammen – og kommer tilbake sammen hvis presset blir slått.", words: ["balanse"] } ] },
+    { id: "P5", name: "Eksplosjon", weeks: [
+      { w: 11, sub: "1 mot 1", focus: "Tør å gå forbi når du er alene med keeper om du lykkes.", words: ["godfeil", "touchfrem"] },
+      { w: 12, sub: "Påske", focus: "Fri. Løkkefotball hvis du har lyst.", words: [], off: true },
+      { w: 13, sub: "Overtall og avslutning", focus: "Flere foran ballen, tilbakelegg og avslutning på første touch.", words: ["lengste", "touchfrem"] } ] },
+    { id: "P6", name: "Forsvare boksen", weeks: [
+      { w: 14, sub: "Stopp dem", focus: "Rettvendt, feilvendt eller på feil side – hva gjør du?", words: ["balanse"] } ] },
+    { id: "P7", name: "Dødballer", weeks: [
+      { w: 15, sub: "Klar for serien", focus: "Enkle varianter når vi har ballen – og når de har den.", words: [] } ] },
+    { id: "P8", name: "Vårsesong", from: 16, to: 24, text: "Seriekamper. Temaene kommer tilbake i blokker på to uker – vi velger etter hva kampene viser." },
+    { id: "P9", name: "Sommer", from: 25, to: 31, text: "Løkkefotball, egentrening og hvile." },
+    { id: "P10", name: "Høstsesong", from: 32, to: 43, text: "Seriekamper. Samme temaer igjen – litt vanskeligere enn i vår." },
+    { id: "P11", name: "Teknisk kvalitet", from: 44, to: 50, text: "Kreativitet, små flater, svak fot og konkurranser." },
+  ],
   concepts: [
     { id: "aapen", word: "SCAN OG ÅPEN", tag: "Med ball",
       short: "Se deg rundt før ballen kommer, og stå halvt åpen så du ser mest mulig av banen.",
