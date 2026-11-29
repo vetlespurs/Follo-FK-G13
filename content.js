@@ -183,9 +183,13 @@ window.CONTENT = {
     { h: "Aldri helt likt", p: "Vi gjentar det samme temaet mange ganger, men aldri på helt samme måte. Det heter repetisjon uten repetisjon, og det gjør at du klarer det også når kampen ser annerledes ut." },
     { h: "Vi tør å feile", p: "Gode feil er en del av læringen. Vi teller dem ikke mot deg – vi heier på dem." },
     { h: "Teknikk med mening", p: "Egne teknikkbolker bruker vi mest til avslutninger og moro. Resten av teknikken trener vi i spill." },
-    { h: "Glede- og konkurranseøkt", p: "Dagen før kamp har vi en økt med konkurranser, lek, samarbeid og masse avslutninger. Lagene blandes, og innsats teller like mye som å vinne." },
+    { h: "Slik er en økt bygd opp", p: "Hver økt har tre deler: 1) FIFA 11+ Kids som oppvarming (ca. 20 min). 2) Én eller to øvelser om ukas tema (ca. 25 min). 3) Kamp – alltid. Kampen har regler som passer temaet, og den er størst på slutten av økta." },
+    { h: "Uka vår", p: "Ikke alle økter er like harde. Lengst fra kamp spiller vi små kamper med mange dueller og vendinger (4 mot 4 til 5 mot 5). Midt i uka spiller vi på stor bane med mer løping (7 mot 7 til 9 mot 9). Dagen før kamp er det konkurransedag." },
+    { h: "Konkurransedag", p: "Én økt i uka handler om lek, moro og konkurranser. Her bestemmer dere mye selv: dere kan velge lag, finne på en regel eller velge mellom konkurranser. Noen ganger henger det sammen med ukas tema, andre ganger ikke. Innsats teller like mye som å vinne." },
+    { h: "Temaer gjennom året", p: "Året er delt i perioder med ett hovedtema om gangen – for eksempel «Spille oss fremover i banen» eller «Omstillinger». Du finner periodene i Kalender under Årshjulet. Temaene kommer tilbake flere ganger, og hver gang litt vanskeligere." },
+    { h: "Fra lett til vanskelig", p: "I starten av et tema er vi ofte flere enn motstanderne og har mer plass. Etter hvert blir det likt antall, mindre plass og mindre tid – akkurat som i kamp. Klarer dere det nesten hver gang, gjør vi det vanskeligere." },
     { h: "Reglene i 9er", p: "NFF sin spillformbrosjyre forklarer banen, målene, tiden og reglene i 9er-fotball.", url: "https://www.fotball.no/globalassets/barn-og-ungdom/spillformbrosjyrer/nff-spillformbrosjyre-9mot9.pdf" },
-    { h: "Oppvarming og kropp", p: "Vi varmer opp med FIFA 11+ Kids. Er du i vekstspurten, gjør du mindre av det tyngste en periode – men du er alltid med laget." },
+    { h: "Oppvarming og kropp", p: "Vi varmer opp med FIFA 11+ Kids hver økt, med ankel- og knekontroll som variasjon. Én gang i uka gjør vi Nordic og Copenhagen etter kampen, på dagen lengst fra kamp. Er du i vekstspurten, gjør du mindre av det tyngste en periode – men du er alltid med laget." },
   ],
 
   training: [
