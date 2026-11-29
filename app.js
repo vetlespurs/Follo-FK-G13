@@ -300,7 +300,7 @@ async function pageWeek(main) {
   const per = periods.find(p => today() >= p.start_date && today() <= p.end_date);
   const match = active.find(s => s.kind === "kamp");
   main.innerHTML = `<p class="kicker">Uke ${week(wk)} · ${dShort(wk)}–${dShort(addDays(wk, 6))}</p><h1>Denne uka</h1>
-  ${per ? `<div class="card"><span class="pill">${esc(per.id)} · ${dShort(per.start_date)}–${dShort(per.end_date)}</span><h3 style="margin-top:8px">${esc(per.name)}</h3><p class="mute" style="margin:0">${esc(per.focus)}</p></div>` : ""}
+  ${planCard(planNow())}
   ${next ? `<div class="card hero"><p class="kicker" style="color:#C9D6EA">Neste</p><h2 style="margin:0">${esc(next.title)}</h2>
     <p style="margin:4px 0 12px;text-transform:capitalize">${dayLong(next.date)} · ${hm(next.start_time)}–${hm(next.end_time)}</p>
     <div class="grid2"><div><div class="small mute">OPPMØTE</div><b>${hm(next.meet_time) || "–"}</b></div><div><div class="small mute">STED</div><b>${esc(next.place || "–")}</b></div></div>
@@ -313,6 +313,35 @@ function sessionItem(s) {
   return `<div class="item ${s.cancelled ? "cancel" : ""}" ${isCoach() ? `data-edit="${s.id}" style="cursor:pointer"` : ""}><div class="date">${DAYS[d.getDay()]}<small>${pad(d.getDate())}.${pad(d.getMonth() + 1)}</small></div>
     <div style="flex:1"><b>${esc(s.title)}</b>${s.cancelled ? ' <span class="pill r">Avlyst</span>' : ""}${s.kind === "glede" ? ' <span class="pill g">Glede</span>' : ""}${s.kind === "kamp" ? ' <span class="pill y">Kamp</span>' : ""}${!s.for_all ? ' <span class="pill x">Utvalgte</span>' : ""}
     <div class="small mute">${hm(s.start_time)}–${hm(s.end_time)} · ${esc(s.place || "")}${s.theme ? " · " + esc(s.theme) : ""}</div></div></div>`;
+}
+
+/* ---------- Periodeplan (uke for uke) ---------- */
+const wkStart = w => addDays(C.planStart, (w - 1) * 7);
+const pFrom = p => p.weeks ? p.weeks[0].w : p.from, pTo = p => p.weeks ? p.weeks[p.weeks.length - 1].w : p.to;
+const wordChips = ids => (ids || []).length ? `<div class="chips" style="gap:6px;margin-top:6px">${ids.map(id => { const c = C.concepts.find(x => x.id === id); return c ? `<a class="chip sm" href="#/begrep/${id}">${esc(c.word)}</a>` : ""; }).join("")}</div>` : "";
+function planNow(d = today()) {
+  for (const p of C.plan) {
+    if (d < wkStart(pFrom(p)) || d > addDays(wkStart(pTo(p)), 6)) continue;
+    const x = (p.weeks || []).find(x => d >= wkStart(x.w) && d <= addDays(wkStart(x.w), 6));
+    return { p, x, soon: false };
+  }
+  if (d < C.planStart) return { p: C.plan[0], x: C.plan[0].weeks[0], soon: true };
+  return null;
+}
+function planCard(n) {
+  if (!n) return "";
+  const { p, x, soon } = n;
+  const w = x ? x.w : week(monday(today()));
+  return `<div class="card"><p class="kicker">${soon ? "Første uke" : "Ukas tema"} · Uke ${w} · ${dShort(wkStart(w))}–${dShort(addDays(wkStart(w), 6))}</p>
+    <span class="pill">${esc(p.name)}</span>${x ? `<h2 style="margin:8px 0 2px">${esc(x.sub)}</h2><p class="mute" style="margin:0">${esc(x.focus)}</p>${wordChips(x.words)}` : `<p class="mute" style="margin:8px 0 0">${esc(p.text || "")}</p>`}</div>`;
+}
+function planList(n) {
+  return C.plan.map(p => {
+    const open = n && n.p === p;
+    const rows = p.weeks ? p.weeks.map(x => `<div class="wrow ${n && n.x === x ? "now" : ""} ${x.off ? "off" : ""}"><div class="wk">Uke ${x.w}<small>${dShort(wkStart(x.w))}</small></div><div style="flex:1"><b>${esc(x.sub)}</b><div class="small mute">${esc(x.focus)}</div>${wordChips(x.words)}</div></div>`).join("")
+      : `<p class="small mute" style="margin:0">${esc(p.text)}</p>`;
+    return `<details ${open ? "open" : ""}><summary>${esc(p.name)} <span class="small mute" style="font-weight:400">· uke ${pFrom(p)}${pTo(p) !== pFrom(p) ? "–" + pTo(p) : ""}</span></summary><div>${rows}</div></details>`;
+  }).join("");
 }
 
 /* ---------- Kalender ---------- */
@@ -333,12 +362,11 @@ async function pageCalendar(main) {
     <div id="pick" style="display:none;margin-top:8px">${players.map(p => `<label style="font-weight:400;display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" value="${p.id}" style="width:auto"> ${esc(p.name)}</label>`).join("")}</div>
     <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="repeat" style="width:auto"> Gjenta hver uke i 8 uker</label>
     <div id="sm"></div><button class="btn full">LAGRE</button></form></div></details>` : ""}
-  <h2>Årshjulet</h2><div class="row" style="overflow-x:auto;gap:6px;padding-bottom:6px">${periods.map(p => `<button class="btn small ${p.id === per?.id ? "" : "ghost"}" data-per="${p.id}" style="white-space:nowrap">${esc(p.id)}<br><span style="font-weight:400;font-size:11px">${parse(p.start_date).toLocaleDateString("nb-NO", { month: "short" })}</span></button>`).join("")}</div>
-  <div class="card" id="perbox"></div>
+  ${planCard(planNow())}
+  <h2>Årshjulet</h2><p class="small mute" style="margin-top:-6px">Ett tema i hver periode, og ett undertema hver uke. Trykk på et ord for å lese mer.</p>
+  ${planList(planNow())}
+  <h2>Økter og kamper</h2>
   ${Object.keys(byWeek).sort().map(w => `<h2>Uke ${week(w)} <span class="small mute" style="font-weight:400">${dShort(w)}–${dShort(addDays(w, 6))}</span></h2><div class="card list">${byWeek[w].map(sessionItem).join("")}</div>`).join("") || `<p class="mute">Ingen økter.</p>`}`;
-  const showPer = id => { const p = periods.find(x => x.id === id); if (!p) return; $("#perbox").innerHTML = `<span class="pill">${esc(p.id)} · ${dShort(p.start_date)}–${dShort(p.end_date)}</span><h3 style="margin-top:8px">${esc(p.name)}</h3><p class="mute" style="margin:0">${esc(p.focus || "")}</p>${p.intention ? `<p class="small" style="margin:6px 0 0">Lagsintensjon: <b>${esc(p.intention)}</b></p>` : ""}`; $$("[data-per]").forEach(b => b.classList.toggle("ghost", b.dataset.per !== id)); };
-  if (per) showPer(per.id);
-  $$("[data-per]").forEach(b => b.onclick = () => showPer(b.dataset.per));
   if (!isCoach()) return;
   let who = "all";
   $$("#who button").forEach(b => b.onclick = () => { who = b.dataset.v; $$("#who button").forEach(x => x.classList.toggle("on", x === b)); $("#pick").style.display = who === "some" ? "block" : "none"; });
