@@ -38,7 +38,7 @@ window.CONTENT = {
         text: "Progressive pasninger. Målet med ballen er alltid å komme kontrollert til siste tredjedel.",
         points: ["Se fremover først.", "Finn frimannen direkte, eller via en tredjemann (stopper eller sekser).", "Pass and move og veggspill låser opp likt antall.", "Backene gir bredde høyt. Spissen faller ned eller truer bakrom."],
         videos: [{ t: "NFF: A2 – Inn i prioriterte rom", u: "https://www.youtube.com/watch?v=ipJ3P9YI0hE" }] },
-      { id: "eksplosjon", name: "Eksplosjon", phase: "Med ball",
+      { id: "eksplosjon", name: "Eksplosjon på siste tredjedel", phase: "Med ball",
         text: "På siste tredjedel skal det gå fort. Tør å prøve kule løsninger.",
         videos: [{ t: "NFF: A3 – Komme til avslutning, score mål", u: "https://www.youtube.com/watch?v=gbc1bNpKsSI" }],
         points: ["Utfordre 1 mot 1 når du er alene med keeper om du lykkes.", "Overtall og bevegelse foran ballfører.", "Tilbakelegg og avslutninger på ett touch.", "To stoppere – og sekseren når backene går – holder balansen (liketall eller +1)."] },
@@ -84,7 +84,7 @@ window.CONTENT = {
     { id: "P4", name: "Høyt press", weeks: [
       { w: 9, sub: "Når skal vi gå?", focus: "Kjenn pressignalene og styr dem dit vi vil.", words: ["sikre", "kommunikasjon"] },
       { w: 10, sub: "Hele laget flytter", focus: "Alle går sammen – og kommer tilbake sammen hvis presset blir slått.", words: ["skyv", "kommunikasjon"] } ] },
-    { id: "P5", name: "Siste tredjedel", weeks: [
+    { id: "P5", name: "Eksplosjon på siste tredjedel", weeks: [
       { w: 11, sub: "Når kan man drible?", focus: "Er du alene med keeper om du kommer forbi? Da går du.", words: ["godfeil", "touchfrem"] },
       { w: 12, sub: "Påske", focus: "Fri. Løkkefotball hvis du har lyst.", words: [], off: true },
       { w: 13, sub: "Skape overtall", focus: "Overtall, bevegelse og frihet foran ballen – og avslutning.", words: ["spillbar", "lengste"] } ] },
