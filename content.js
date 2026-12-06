@@ -181,7 +181,7 @@ window.CONTENT = {
         { t: "How Klopp's gegenpress made Liverpool unstoppable", u: "https://www.youtube.com/watch?v=m4O67fZZ9tE" },
         { t: "Klopp forklarer gegenpress selv (kort, tysk)", u: "https://www.youtube.com/shorts/h5FVoWmxxdU" },
       ] },
-    { id: "balanse", word: "OFFENSIV BALANSE", tag: "Med ball",
+    { id: "balanse", word: "OFFENSIV BALANSE", tag: "Uten ball",
       short: "Liketall eller +1: like mange av oss som de har angripere mellom ballen og eget mål – eller én flere.",
       why: "Da kan vi tåle et balltap – og tørre å angripe med mange. Proffene kaller det restforsvar.", look: ["Telle: Hvor mange av dem står klare til å kontre, og hvor mange av oss står bak ballen?", "Hvem står igjen når backene går høyt – to stoppere og sekseren?"], ask: "Hvem holder balansen når begge backene er høyt?",
       videos: [
