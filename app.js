@@ -268,6 +268,7 @@ async function pageHome(main) {
   main.innerHTML = `<p class="kicker">Follo G13</p><h1>Hei, ${first}!</h1>
   <a href="#/puls" style="text-decoration:none"><div class="puls">${C.puls.map(x => `<div><b>${x.l}</b><span>${x.w}</span></div>`).join("")}</div></a>
   <p class="small mute" style="margin-top:6px">«${esc(C.motto)}»</p>
+  ${spondCard()}
   ${(() => { const cs = C.concepts.filter(c => c.videos.length); const c = cs[week(today()) % cs.length]; return `<a href="#/begrep/${c.id}" style="text-decoration:none"><div class="card hero"><p class="kicker" style="color:#CDE6F5">Ukens begrep</p><h2 style="margin:0 0 4px">${esc(c.word)}</h2><p style="margin:0">${esc(c.short)}</p><p class="small" style="margin:8px 0 0;color:#CDE6F5">Se videoeksempler ›</p></div></a>`; })()}
   <details><summary>Slik bruker du appen</summary><div>${C.howTo.map(([h, t]) => `<p><b>${h}:</b> ${t}</p>`).join("")}<p class="small mute">Tips: legg appen på hjemskjermen (Del → Legg til på Hjem-skjerm).</p></div></details>
   ${isCoach() ? `<details id="newpost"><summary>+ Del noe nytt med laget</summary><div><form id="pf">
@@ -290,6 +291,10 @@ function postCard(p) {
     ${p.url ? `<a class="btn ghost small" href="${esc(p.url)}" target="_blank" rel="noopener">Åpne ›</a>` : ""}</div>`;
 }
 
+/* ---------- Spond ---------- */
+const spondBtn = (label = "SVAR I SPOND", light) => `<a class="btn full" href="${C.spond.app}" target="_blank" rel="noopener"${light ? ' style="background:#fff;color:#005496"' : ""}>${label} ›</a>`;
+const spondCard = () => `<div class="card"><h3 style="margin:0 0 4px">Kommer du?</h3><p class="small mute" style="margin:0 0 10px">Innkallinger og svar på trening og kamp gjør vi i Spond.</p>${spondBtn()}<p class="small" style="margin:8px 0 0;text-align:center">Ikke med i gruppa ennå? <a href="${C.spond.invite}" target="_blank" rel="noopener">Bli med i Spond</a></p></div>`;
+
 /* ---------- Denne uka ---------- */
 async function pageWeek(main) {
   const [ss, periods] = await Promise.all([api.sessions(today(), addDays(today(), 60)), api.periods()]);
@@ -304,7 +309,7 @@ async function pageWeek(main) {
   ${next ? `<div class="card hero"><p class="kicker" style="color:#C9D6EA">Neste</p><h2 style="margin:0">${esc(next.title)}</h2>
     <p style="margin:4px 0 12px;text-transform:capitalize">${dayLong(next.date)} · ${hm(next.start_time)}–${hm(next.end_time)}</p>
     <div class="grid2"><div><div class="small mute">OPPMØTE</div><b>${hm(next.meet_time) || "–"}</b></div><div><div class="small mute">STED</div><b>${esc(next.place || "–")}</b></div></div>
-    ${next.theme ? `<p style="margin:12px 0 0"><span class="pill">${esc(next.theme)}</span></p>` : ""}${next.note ? `<p class="small" style="margin-top:8px">${esc(next.note)}</p>` : ""}</div>` : `<div class="card"><p class="mute">Ingen økter lagt inn.</p></div>`}
+    ${next.theme ? `<p style="margin:12px 0 0"><span class="pill">${esc(next.theme)}</span></p>` : ""}${next.note ? `<p class="small" style="margin-top:8px">${esc(next.note)}</p>` : ""}<div style="margin-top:12px">${spondBtn("KOMMER DU? SVAR I SPOND", true)}</div></div>` : `<div class="card"><p class="mute">Ingen økter lagt inn.</p></div>`}
   <h2>Resten av uka</h2><div class="card list">${inWeek.filter(s => s !== next).map(sessionItem).join("") || `<p class="mute">Ingenting mer denne uka.</p>`}</div>
   <h2>Neste kamp</h2><div class="card">${match ? `<b>${esc(match.title)}</b><div class="mute" style="text-transform:capitalize">${dayLong(match.date)} · oppmøte ${hm(match.meet_time) || "–"} · ${esc(match.place || "")}</div>` : `<span class="mute">Ingen kamper lagt inn ennå.</span>`}</div>`;
 }
@@ -433,7 +438,7 @@ function videoCard(v) {
   return `<a class="video" href="${esc(v.u)}" target="_blank" rel="noopener">${id ? `<img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" loading="lazy"><span class="play">▶</span>` : `<div class="noimg">${esc(host(v.u))}</div>`}<span class="vt">${esc(v.t)}</span></a>`;
 }
 function pageConcepts(main) {
-  const groups = ["Med ball", "Uten ball", "Holdning"];
+  const groups = ["Grunnbegreper", "Med ball", "Siste tredjedel", "Uten ball", "Holdning"];
   main.innerHTML = `<a href="#/mer">‹ Mer</a><h1 style="margin-top:8px">Vårt fotballspråk</h1><p class="mute">Ordene vi bruker på trening og kamp. Trykk på et ord for forklaring og videoeksempler fra proffene.</p>
   ${groups.map(g => `<h2>${g}</h2><div class="cgrid">${C.concepts.filter(c => c.tag === g).map(c => `<a class="ccard" href="#/begrep/${c.id}"><b>${esc(c.word)}</b><span>${esc(c.short)}</span>${c.videos.length ? `<em>▶ ${c.videos.length} video${c.videos.length > 1 ? "er" : ""}</em>` : ""}</a>`).join("")}</div>`).join("")}`;
 }
@@ -579,11 +584,12 @@ async function pagePlayer(main, id) {
 }
 
 /* ---------- ruter ---------- */
-let busy = false;
+let routeGen = 0; // den nyeste visningen vinner, eldre avbrytes stille
 async function route(force) {
-  if (busy && !force) return; busy = true;
+  const gen = ++routeGen;
   try {
     me = await api.me();
+    if (gen !== routeGen) return;
     const [path, arg] = location.hash.replace(/^#\/?/, "").split("/");
     if (!me) { authPage(path === "forste-gang" ? "first" : path === "glemt" ? "forgot" : "login"); return; }
     const r = ["login", "forste-gang", "glemt", ""].includes(path) ? "hjem" : path;
@@ -594,10 +600,11 @@ async function route(force) {
     const tab = { begreper: "mer", begrep: "mer", opptreden: "mer", "slik-trener-vi": "mer", spillmodell: "mer", puls: "mer", egentrening: "mer", foreldre: "mer", logg: "meg", spiller: "trener" }[r] || r;
     const main = shell(tab, `<p class="loading">Laster …</p>`);
     await (pages[r] || pageHome)(main);
-    window.scrollTo(0, 0);
+    if (gen === routeGen) window.scrollTo(0, 0);
   } catch (err) {
+    if (gen !== routeGen) return;
     console.error(err); app.innerHTML = `<div class="auth"><div class="msg err">Noe gikk galt: ${esc(err.message)}</div><a href="#/hjem" class="btn">Prøv igjen</a></div>`;
-  } finally { busy = false; }
+  }
 }
 
 api = DEMO ? demoApi() : supaApi();
