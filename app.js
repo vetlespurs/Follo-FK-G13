@@ -749,6 +749,16 @@ async function route(force) {
 }
 
 api = DEMO ? demoApi() : supaApi();
+/* Automatisk oppdatering: laster appen på nytt når en ny versjon er lagt ut. */
+const APP_V = "20261221d";
+async function checkUpdate() {
+  try {
+    const t = await fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(r => r.text());
+    const v = (t.match(/app\.js\?v=([\w-]+)/) || [])[1];
+    if (v && v !== APP_V && sessionStorage.getItem("upd") !== v) { sessionStorage.setItem("upd", v); location.replace(location.pathname + "?v=" + v + location.hash); }
+  } catch (e) { /* offline – prøv igjen senere */ }
+}
+if (!DEMO) { checkUpdate(); document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); }); }
 if (DEMO) api.setRole("trener");
 window.addEventListener("hashchange", () => route(true));
 route(true);
