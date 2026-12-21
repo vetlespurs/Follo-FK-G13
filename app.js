@@ -121,6 +121,22 @@ function supaApi() {
     deleteComment: async id => ok(await sb.from("followup_comments").delete().eq("id", id)),
     bodyChecks: async (from, pid) => { let q = sb.from("body_check").select("*").gte("day", from).order("day", { ascending: false }); if (pid) q = q.eq("player_id", pid); return ok(await q); },
     setBodyCheck: async (pid, status) => ok(await sb.from("body_check").upsert({ player_id: pid, day: today(), status, updated_at: new Date().toISOString() }, { onConflict: "player_id,day" })),
+    touchSeen: async () => ok(await sb.rpc("touch_seen")),
+    commentsSince: async since => ok(await sb.from("followup_comments").select("*").gt("created_at", since).order("created_at", { ascending: false }).limit(50)),
+    followupSince: async since => ok(await sb.from("followup").select("*").gt("created_at", since).order("created_at", { ascending: false }).limit(50)),
+    postsSince: async since => ok(await sb.from("posts").select("*").gt("created_at", since).order("created_at", { ascending: false })),
+    sessionsSince: async since => ok(await sb.from("sessions").select("*").gt("created_at", since).gte("date", today()).order("date")),
+    async photoUrls(players) {
+      const ps = players.filter(p => p.photo_at);
+      if (!ps.length) return {};
+      const { data } = await sb.storage.from("player-photos").createSignedUrls(ps.map(p => p.id + ".jpg"), 3600);
+      return Object.fromEntries((data || []).filter(d => d.signedUrl).map(d => [d.path.replace(".jpg", ""), d.signedUrl]));
+    },
+    async uploadPhoto(pid, blob) {
+      const { error } = await sb.storage.from("player-photos").upload(pid + ".jpg", blob, { upsert: true, contentType: "image/jpeg" });
+      if (error) throw new Error(error.message);
+      ok(await sb.from("players").update({ photo_at: new Date().toISOString() }).eq("id", pid));
+    },
     makeCode: async (kind, role, name, player, profile) => ok(await sb.rpc("make_code", { p_kind: kind, p_role: role, p_name: name, p_player: player, p_profile: profile })),
     codes: async () => ok(await sb.from("invite_codes").select("*").is("used_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false })),
   };
@@ -221,6 +237,13 @@ function demoApi() {
     },
     bodyChecks: (from, pid) => delay((db.body = db.body || [{ player_id: "p3", day: today(), status: "redusert" }, { player_id: "p6", day: today(), status: "tilpasset" }]).filter(b => b.day >= from && (!pid || b.player_id === pid))),
     async setBodyCheck(pid, status) { db.body = (db.body || []).filter(b => !(b.player_id === pid && b.day === today())); db.body.push({ player_id: pid, day: today(), status }); },
+    touchSeen: async () => new Date(Date.now() - 3 * 864e5).toISOString(),
+    commentsSince: async () => [{ id: "c1", player_id: "p4", goal_id: db.goals[0]?.id, body: "Bra mål! Husk å se over skulderen før ballen kommer.", author_name: "Tor", author_role: "trener", author: "u-tor", created_at: new Date().toISOString() }].filter(c => current?.role === "trener" ? false : c.player_id === current?.player_id),
+    followupSince: async () => [],
+    postsSince: async () => delay(db.posts.slice(0, 1)),
+    sessionsSince: async () => delay(db.sessions.filter(s => s.date >= today() && s.note).slice(0, 1)),
+    photoUrls: async () => ({}),
+    async uploadPhoto() { throw new Error("Bilder lagres ikke i demoen."); },
     async makeCode(kind, role, name, player, profile) { const k = Math.random().toString(16).slice(2, 12).toUpperCase().padEnd(10, "0"); db.codes.unshift({ code: k, kind, role, name, player_id: player, profile_id: profile, expires_at: new Date(Date.now() + 14 * 864e5).toISOString() }); return k; },
     codes: () => delay(db.codes),
   };
@@ -287,6 +310,7 @@ async function pageHome(main) {
   main.innerHTML = `<p class="kicker">Follo G13</p><h1>Hei, ${first}!</h1>
   <a href="#/puls" style="text-decoration:none"><div class="puls">${C.puls.map(x => `<div><b>${x.l}</b><span>${x.w}</span></div>`).join("")}</div></a>
   <p class="small mute" style="margin-top:6px">«${esc(C.motto)}»</p>
+  <div id="since"></div>
   ${spondCard()}
   <div id="body"></div>
   ${(() => { const nw = planNow(); const wk = (nw?.x?.words || []).filter(isOpen); const cs = C.concepts.filter(c => isOpen(c.id) && c.videos.length); const c = wk.length ? C.concepts.find(x => x.id === wk[0]) : cs[week(today()) % cs.length]; return `<a href="#/begrep/${c.id}" style="text-decoration:none"><div class="card hero"><p class="kicker">Ukens begrep</p><h2 style="margin:0 0 4px">${esc(c.word)}</h2><p style="margin:0">${esc(c.short)}</p><p class="small" style="margin:8px 0 0">Se videoeksempler ›</p></div></a>`; })()}
@@ -296,6 +320,7 @@ async function pageHome(main) {
     <label>Tekst</label><textarea name="body"></textarea><label>Spørsmål til spillerne</label><input name="question" placeholder="Hva hadde du gjort …?">
     <div class="hint">Del lenker til andres videoer – ikke last opp videofilene selv.</div><div id="pm"></div><button class="btn full">DEL</button></form></div></details>` : ""}
   <div id="feed">${posts.map(p => postCard(p)).join("") || `<p class="mute">Ingen innlegg ennå.</p>`}</div>`;
+  sinceCard($("#since"));
   if (!isCoach()) bodyCard($("#body"));
   if (isCoach()) {
     $("#pf").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { await api.addPost({ ...v, created_by: DEMO ? null : me.id }); route(true); } catch (err) { msg($("#pm"), err.message); } };
@@ -310,6 +335,33 @@ function postCard(p) {
     ${yt ? `<a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" style="width:100%;border-radius:12px;margin:6px 0"></a>` : ""}
     ${p.body ? `<p>${esc(p.body)}</p>` : ""}${p.question ? `<div class="msg info"><b>Spørsmål:</b> ${esc(p.question)}</div>` : ""}
     ${p.url ? `<a class="btn ghost small" href="${esc(p.url)}" target="_blank" rel="noopener">Åpne ›</a>` : ""}</div>`;
+}
+
+/* ---------- Siden sist ---------- */
+async function sinceCard(el) {
+  let prev = null;
+  try { prev = sessionStorage.getItem("seenPrev"); } catch (e) {}
+  if (!prev) {
+    const last = await api.touchSeen().catch(() => null);
+    prev = last || new Date(Date.now() - 7 * 864e5).toISOString();
+    try { sessionStorage.setItem("seenPrev", prev); } catch (e) {}
+  }
+  const [cs, fs, ps, ss] = await Promise.all([api.commentsSince(prev).catch(() => []), api.followupSince(prev).catch(() => []), api.postsSince(prev).catch(() => []), api.sessionsSince(prev).catch(() => [])]);
+  const mine = x => x.author !== me.id;
+  const devLink = pid => isCoach() ? `#/utvikling/${pid}` : "#/utvikling";
+  const items = [];
+  const pnames = isCoach() ? Object.fromEntries((await api.players()).map(p => [p.id, p.name])) : {};
+  const forWho = pid => isCoach() ? ` (${esc(pnames[pid] || "?")})` : "";
+  cs.filter(mine).filter(c => !isCoach() || c.author_role !== "trener").forEach(c => items.push([c.created_at, "💬", `<b>${esc(c.author_name || "Noen")}</b> har kommentert ${c.goal_id ? (isCoach() ? "et mål" : "målet ditt") : "et innslag"}${forWho(c.player_id)}: «${esc(c.body.slice(0, 80))}${c.body.length > 80 ? "…" : ""}»`, devLink(c.player_id)]));
+  fs.filter(mine).forEach(f => items.push([f.created_at, f.kind === "video" ? "▶" : f.kind === "kamp" ? "⚽" : "📝", `<b>${esc(f.author_name || "Noen")}</b> har lagt inn ${f.kind === "video" ? "et videoklipp" : f.kind === "kamp" ? "en kamp" : "et notat"}${forWho(f.player_id)}${f.title ? ": " + esc(f.title) : ""}`, devLink(f.player_id)]));
+  ps.filter(p => p.created_by !== me.id).forEach(p => items.push([p.created_at, p.question ? "❓" : "📣", p.question ? `<b>Svar på dette:</b> ${esc(p.question)}` : `<b>Ny beskjed:</b> ${esc(p.title)}`, "#/hjem"]));
+  ss.filter(x => x.note && !x.cancelled).forEach(x => items.push([x.created_at, "📅", `<b>${esc(x.title)} ${DAYS[parse(x.date).getDay()]} ${dShort(x.date)}:</b> ${esc(x.note)}`, "#/uke"]));
+  if (isCoach()) {
+    const bc = await api.bodyChecks(prev.slice(0, 10)).catch(() => []);
+    bc.filter(b => b.status !== "klar" && b.updated_at > prev).forEach(b => items.push([b.updated_at, "🩹", `<b>${esc(pnames[b.player_id] || "?")}</b>: ${BODY[b.status].t.toLowerCase()} (${dShort(b.day)})`, `#/spiller/${b.player_id}`]));
+  }
+  items.sort((a, b) => b[0].localeCompare(a[0]));
+  el.innerHTML = `<div class="card since"><p class="kicker">Siden sist</p>${items.length ? `<div class="list">${items.slice(0, 8).map(([t, i, h, l]) => `<a class="item" href="${l}" style="text-decoration:none;color:inherit"><span class="si">${i}</span><div style="flex:1" class="small">${h}<div class="mute" style="font-size:12px">${dShort(t.slice(0, 10))}</div></div></a>`).join("")}</div>${items.length > 8 ? `<p class="small mute" style="margin:6px 0 0">+ ${items.length - 8} til</p>` : ""}` : `<p class="mute" style="margin:0">Ingenting nytt siden sist du var innom.</p>`}</div>`;
 }
 
 /* ---------- Spond ---------- */
@@ -473,7 +525,7 @@ function pageModel(main) {
   <div class="pitch" id="pitch" style="margin-top:10px"><div class="half"></div><div class="box"></div>${M.shapes["4-3-1"].pos.map((p, i) => `<div class="p ${p[0] === "K" ? "k" : ""}" data-i="${i}" style="left:${p[1]}%;top:${p[2]}%">${p[0]}</div>`).join("")}</div>
   <p class="small mute" style="text-align:center;margin-top:6px">${esc(M.roleNote)}</p><div id="role"></div>
   <h2>Våre fem prinsipper</h2><p class="kicker" style="margin:-4px 0 6px">${esc(M.principlesTitle)}</p>
-  ${["Med ball", "Uten ball"].map(ph => `<p class="small mute" style="margin:10px 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">${ph}</p>${M.intentions.filter(i => i.phase === ph).map(i => `<details class="prin"><summary><span class="num">${M.intentions.indexOf(i) + 1}</span><span><b>${esc(i.name)}</b><span class="small mute" style="display:block;font-weight:400">${esc(i.text)}</span></span></summary><div><ul class="clean">${i.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${(i.videos || []).length ? `<div class="vgrid" style="margin-top:10px">${i.videos.map(videoCard).join("")}</div>` : ""}</div></details>`).join("")}`).join("")}
+  ${["Med ball", "Uten ball"].map(ph => `<p class="small mute" style="margin:10px 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">${ph}</p>${M.intentions.filter(i => i.phase === ph).map(i => `<details class="prin"><summary><span class="num">${M.intentions.indexOf(i) + 1}</span><span><b>${esc(i.name)}</b><span class="small mute" style="display:block;font-weight:400">${esc(i.text)}</span></span></summary><div><ul class="clean">${i.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${i.svg ? `<div class="diagram" style="margin-top:10px">${i.svg}</div><p class="small mute" style="margin:6px 0 0">${esc(i.svgNote || "")}</p>` : ""}</div></details>`).join("")}`).join("")}
   <p class="small mute">${esc(M.principlesNote)}</p>
   <h2>Gode og dårlige feil</h2><div class="grid2"><div class="card" style="background:var(--green-l)"><h3 style="color:var(--green)">God feil</h3><ul class="clean small">${M.errors.good.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div><div class="card" style="background:var(--red-l)"><h3 style="color:var(--red)">Dårlig feil</h3><ul class="clean small">${M.errors.bad.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
   <a class="card row between" href="#/begreper" style="text-decoration:none;color:inherit"><div><h3>Vårt fotballspråk</h3><div class="small mute">Ordene vi bruker på trening og kamp.</div></div><b>›</b></a>`;
@@ -539,6 +591,7 @@ async function pageMe(main) {
   let html = `<p class="kicker">${esc(me.role)}</p><h1>${esc(me.name)}</h1><p class="mute">Brukernavn: ${esc(me.username)}</p>`;
   let player = null;
   if (me.player_id) player = (await api.players()).find(p => p.id === me.player_id);
+  if (player?.consent) { const u = await api.photoUrls([player]).catch(() => ({})); if (u[player.id]) html = `<div class="row" style="gap:14px">${avatar(player, u, 64)}<div>${html}</div></div>`; }
   if (me.role === "spiller" || me.role === "forelder") {
     const [goals, periods, hs, ss, logs] = await Promise.all([api.goals(me.player_id), api.periods(), api.heights(me.player_id), [], []]);
     const per = periods.find(p => today() >= p.start_date && today() <= p.end_date);
@@ -555,6 +608,14 @@ async function pageMe(main) {
   bindHeight(player);
   $("#pw").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { if (v.p !== v.p2) throw new Error("Passordene er ikke like."); await api.changePw(v.p); msg($("#pwm"), "Passordet er lagret.", "ok"); e.target.reset(); } catch (err) { msg($("#pwm"), err.message); } };
   $("#out").onclick = async () => { await api.logout(); me = null; location.hash = "#/login"; route(true); };
+}
+const avatar = (p, urls, size = 44) => urls?.[p.id] ? `<img class="ava" src="${urls[p.id]}" alt="" style="width:${size}px;height:${size}px">` : `<span class="ava" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .4)}px">${esc((p.name || "?")[0])}</span>`;
+async function resizeImage(file, max = 480) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
 }
 function heightBlock(player, hs) {
   if (!player) return "";
@@ -596,6 +657,7 @@ async function pageLog(main, sid) {
 /* ---------- Trener ---------- */
 async function pageCoach(main) {
   const [players, hs, logs, profiles, codes, ss] = await Promise.all([api.players(), api.heights(), api.logs(), api.profiles(), api.codes(), api.sessions(addDays(today(), -30), today())]);
+  const urls = await api.photoUrls(players.filter(p => p.consent)).catch(() => ({}));
   const G = Object.fromEntries(players.map(p => [p.id, growth(hs.filter(h => h.player_id === p.id))]));
   const recent = logs.filter(l => (Date.now() - new Date(l.created_at)) / 864e5 <= 14);
   const alerts = recent.filter(l => l.pain === "mye" || l.wants_talk || l.pain === "litt");
@@ -609,13 +671,12 @@ async function pageCoach(main) {
   <h2>Kroppssjekk</h2><div class="card list">${bcToday.map(bcRow).join("") || `<p class="mute" style="margin:0">Alle står på «Klar» i dag.</p>`}
     ${bcWeek.length > bcToday.length ? `<details style="margin-top:8px"><summary class="small">Siste 7 dager (${bcWeek.length})</summary><div>${bcWeek.map(bcRow).join("")}</div></details>` : ""}
     <p class="small mute" style="margin:8px 0 0">Samme spiller flere dager på rad, eller sammen med et vekstflagg: ta en prat og juster belastningen.</p></div>
-  <h2>Følg opp</h2><div class="card list">${alerts.map(l => `<div class="item"><span class="pill ${l.pain === "mye" ? "r" : l.pain === "litt" ? "y" : ""}">${l.pain === "nei" ? "Prat" : "Vondt: " + l.pain}</span><div style="flex:1"><a href="#/spiller/${l.player_id}"><b>${esc(pname(l.player_id))}</b></a> <span class="small mute">${sdate(l.session_id)}</span><div class="small">${esc(l.pain_where || "")}${l.wants_talk ? " · <b>vil prate med treneren</b>" : ""}</div></div></div>`).join("") || `<p class="mute">Ingen smerter eller ønsker om prat de siste 14 dagene.</p>`}</div>
   <h2>Vekstsoner</h2><div class="card"><div class="row" style="gap:6px;flex-wrap:wrap">${zonePill("g")} ${count("g")} ${zonePill("y")} ${count("y")} ${zonePill("r")} ${count("r")}</div>
     <details style="margin-top:10px"><summary>Tiltak fra skaderisikoplanen</summary><div>${["r", "y", "g"].map(z => `<p class="small">${zonePill(z)} ${TILTAK[z]}</p>`).join("")}<p class="small mute">Rød: over 2 cm siste måned. Gul: over 0,6 cm/mnd i snitt siste 3 mnd eller over 1 cm siste måned. Spilleren står i sona minst 3 mnd etter siste flagg. Vurder alltid smerter, funksjon og totalbelastning.</p></div></details></div>
-  <h2>Spillere</h2><div class="card list">${players.map(p => { const g = G[p.id]; return `<a class="item" href="#/spiller/${p.id}" style="text-decoration:none;color:inherit"><div style="flex:1"><b>${esc(p.name)}</b><div class="small mute">${esc(p.position || "")} · ${profiles.filter(x => x.player_id === p.id && x.role === "forelder").length} foreldre · ${profiles.some(x => x.player_id === p.id && x.role === "spiller") ? "har konto" : "ingen konto"}</div></div>
+  <h2>Spillere</h2><div class="card list">${players.map(p => { const g = G[p.id]; return `<a class="item" href="#/spiller/${p.id}" style="text-decoration:none;color:inherit">${avatar(p, urls, 40)}<div style="flex:1"><b>${esc(p.name)}</b><div class="small mute">${esc(p.position || "")} · ${profiles.filter(x => x.player_id === p.id && x.role === "forelder").length} foreldre · ${profiles.some(x => x.player_id === p.id && x.role === "spiller") ? "har konto" : "ingen konto"}</div></div>
     ${p.consent ? zonePill(g.zone) + (g.stale ? ' <span class="pill x">Mangler måling</span>' : "") : '<span class="pill x">Uten samtykke</span>'}</a>`; }).join("") || `<p class="mute">Legg til spillerne først.</p>`}</div>
   <details><summary>+ Legg til spiller</summary><div><form id="np"><label>Navn</label><input name="name" required><label>Posisjon</label><select name="position">${["Keeper", "Stopper", "Kanteier", "Sekser", "Åtter", "Spiss"].map(x => `<option>${x}</option>`).join("")}</select>
-    <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="consent" style="width:auto"> Foresatte har gitt samtykke til høyde og kroppssjekk</label><div id="npm"></div><button class="btn full">LEGG TIL</button></form></div></details>
+    <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="consent" style="width:auto"> Foresatte har gitt samtykke til høyde, kroppssjekk og bilde</label><div id="npm"></div><button class="btn full">LEGG TIL</button></form></div></details>
   <h2>Ny konto</h2><div class="card"><p class="small mute">Lag en kode og send den til personen. Koden gjelder i 14 dager.</p>
     <div class="seg" id="role">${["spiller", "forelder", "trener"].map((r, i) => `<button type="button" data-r="${r}" class="${i ? "" : "on"}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("")}</div>
     <div id="rp"><label>Spiller</label><select id="cp">${players.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div>
@@ -638,10 +699,12 @@ async function pageCoach(main) {
 async function pagePlayer(main, id) {
   const [players, hs, goals, bcs] = await Promise.all([api.players(), api.heights(id), api.goals(id), api.bodyChecks(addDays(today(), -30), id).catch(() => [])]);
   const p = players.find(x => x.id === id); if (!p) { main.innerHTML = "Fant ikke spilleren."; return; }
+  const urls = p.consent ? await api.photoUrls([p]).catch(() => ({})) : {};
   const g = growth(hs);
   const sh = [...hs].sort((a, b) => b.measured_on.localeCompare(a.measured_on));
-  main.innerHTML = `<a href="#/trener">‹ Trener</a><h1 style="margin-top:8px">${esc(p.name)}</h1><p class="mute">${esc(p.position || "")}</p>
-  <div class="card"><label style="font-weight:400;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="cons" ${p.consent ? "checked" : ""} style="width:auto"> Samtykke fra foresatte til høyde og kroppssjekk</label></div>
+  main.innerHTML = `<a href="#/trener">‹ Trener</a><div class="row" style="gap:14px;margin-top:8px">${avatar(p, urls, 72)}<div><h1 style="margin:0">${esc(p.name)}</h1><p class="mute" style="margin:0">${esc(p.position || "")}</p></div></div>
+  ${p.consent ? `<div class="card"><label style="margin:0">Bilde av spilleren</label><input type="file" id="photo" accept="image/*" style="margin-top:6px"><div id="phm"></div><p class="small mute" style="margin:6px 0 0">Vises bare for trenerne og spilleren selv. Bildet gjøres lite før det lagres.</p></div>` : ""}
+  <div class="card"><label style="font-weight:400;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="cons" ${p.consent ? "checked" : ""} style="width:auto"> Samtykke fra foresatte til høyde, kroppssjekk og bilde</label></div>
   <h2>Vekst</h2><div class="card">${p.consent ? `<div class="row between">${zonePill(g.zone)}${g.stale ? '<span class="pill x">Mangler måling</span>' : ""}</div>
     ${g.last != null ? `<p class="small" style="margin-top:8px">Siste måned: <b>${g.last.toFixed(1).replace(".", ",")} cm/mnd</b> · Snitt siste 3 mnd: <b>${g.avg.toFixed(1).replace(".", ",")} cm/mnd</b></p>` : ""}
     ${g.zone !== "ukjent" ? `<p class="small">${TILTAK[g.zone]}</p>` : ""}
@@ -651,6 +714,7 @@ async function pagePlayer(main, id) {
   <h2>Kroppssjekk (siste 30 dager)</h2><div class="card list">${bcs.filter(b => b.status !== "klar").map(b => `<div class="item"><span class="pill ${BODY[b.status].c}">${b.status === "redusert" ? "Redusert" : "Tilpasset"}</span><div style="flex:1"><span class="small mute">${dShort(b.day)}</span><div class="small">${BODY[b.status].t}</div></div></div>`).join("") || `<p class="mute" style="margin:0">Har stått på «Klar» hele perioden.</p>`}</div>`;
   $("#cons").onchange = async e => { await api.updatePlayer(id, { consent: e.target.checked }); route(true); };
   bindHeight(p);
+  if ($("#photo")) $("#photo").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { msg($("#phm"), "Laster opp …", "info"); await api.uploadPhoto(id, await resizeImage(f)); route(true); } catch (err) { msg($("#phm"), err.message); } };
 }
 
 /* ---------- Individuell oppfølging ---------- */
@@ -750,7 +814,7 @@ async function route(force) {
 
 api = DEMO ? demoApi() : supaApi();
 /* Automatisk oppdatering: laster appen på nytt når en ny versjon er lagt ut. */
-const APP_V = "20261221d";
+const APP_V = "20261221e";
 async function checkUpdate() {
   try {
     const t = await fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(r => r.text());
