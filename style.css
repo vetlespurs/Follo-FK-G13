@@ -223,3 +223,11 @@ details.thread > div{padding:0}
 .principles li{margin:0 0 8px}
 .principles li b{display:block;color:var(--navy)}
 .principles li span{font-size:14px;color:var(--mute)}
+
+/* Faner i Uka og Spillmodell (21.12) */
+.subtabs{margin:0 0 12px}
+.subtabs a{flex:1;text-align:center;border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 6px;font-weight:600;color:var(--ink);text-decoration:none}
+.subtabs a.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+details.prin summary{display:flex;gap:10px;align-items:flex-start}
+details.prin summary:after{margin-left:auto}
+details.prin .num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:700}
