@@ -46,6 +46,8 @@ window.CONTENT = {
       "4-3-1": { label: "Uten ball: 4-3-1", pos: [["K",50,92],["2",86,70],["3",64,76],["4",36,76],["5",14,70],["6",50,58],["8",70,44],["8",30,44],["9",50,24]] },
       "2-3-3": { label: "Med ball: ca. 2-3-3", pos: [["K",50,92],["3",68,74],["4",32,74],["6",50,58],["8",72,44],["8",28,44],["2",90,24],["9",50,20],["5",10,24]] },
     },
+    roles: {"K": {"name": "Keeper – frimann", "tasks": ["Spill med føttene – du er den ekstra spilleren når vi spiller oss ut.", "Snakk høyt og styr laget foran deg.", "Stopp skudd og ta innlegg."], "fn": "Bygger"}, "3": {"name": "Stopper", "tasks": ["Spill oss ut: finn ledig spiller eller driv inn i rommet.", "Sikre bak når vi angriper – ingen baller bak oss.", "Vinn duellen og første ball."], "fn": "Bygger · Sikring"}, "4": {"name": "Stopper", "tasks": ["Spill oss ut: finn ledig spiller eller driv inn i rommet.", "Sikre bak når vi angriper – ingen baller bak oss.", "Vinn duellen og første ball."], "fn": "Bygger · Sikring"}, "2": {"name": "Kanteier", "tasks": ["Eier hele kanten – fra egen boks til deres.", "Med ball: høy og bred, true 1 mot 1 eller slå innlegg.", "Uten ball: hjem raskt og forsvar kanten."], "fn": "Bredde · Dybde"}, "5": {"name": "Kanteier", "tasks": ["Eier hele kanten – fra egen boks til deres.", "Med ball: høy og bred, true 1 mot 1 eller slå innlegg.", "Uten ball: hjem raskt og forsvar kanten."], "fn": "Bredde · Dybde"}, "6": {"name": "Sekser", "tasks": ["Alltid spillbar for stopperne og keeperen.", "Vend spillet eller spill fremover.", "Sikre midten når vi mister ballen."], "fn": "Binder · Sikring"}, "8": {"name": "Åtter", "tasks": ["Finn rommene mellom deres ledd og vend opp.", "Kom inn i boksen når vi angriper.", "Først i gjenvinningen når vi mister ballen."], "fn": "Binder · Mellomrom"}, "9": {"name": "Spiss", "tasks": ["Fall ned og knytt spillet sammen, eller true bakrommet.", "Vær i boksen når ballen kommer inn.", "Første pressledd – led presset der vi vil."], "fn": "Dybde · Mellomrom"}},
+    roleNote: "Trykk på en spiller for å se hva rollen gjør. Små ord under er funksjonen rollen har på vei mot 11er: bygger, binder, mellomrom, bredde, dybde og sikring.",
     intentions: [
       { id: "ut", name: "Spille oss ut", phase: "Med ball",
         text: "Vi spiller oss ut bakfra, også under press. Keeperen er alltid med som frimann.",
@@ -91,23 +93,23 @@ window.CONTENT = {
   plan: [
     { id: "P1", name: "Oppstart", weeks: [
       { w: 1, sub: "Bli kjent", focus: "Hils på alle, lær PULS og spill masse.", words: [] } ] },
-    { id: "P2", name: "Spille oss fremover i banen", weeks: [
+    { id: "P2", count: "Hvor mange ganger kom vi kontrollert forbi deres første pressledd?", name: "Spille oss fremover i banen", weeks: [
       { w: 2, sub: "Keeperen er frimann", focus: "Med keeperen er vi én flere enn dem – deres keeper forsvarer ikke. Presser de keeperen, er en annen ledig.", words: ["frimann", "tredjemann"] },
       { w: 3, sub: "Tiltrekke press", focus: "At de presser deg, er bra: det blir rom eller en ledig spiller bak den som presser.", words: ["tiltrekk", "aapen", "lengste", "naermeste"] },
       { w: 4, sub: "Finne ledig rom", focus: "Rommene mellom leddene deres: framrom, mellomrom og bakrom.", words: ["rom", "spillbar", "touchfrem"] },
       { w: 5, sub: "Tørre å ta risiko", focus: "Pasninger fremover med høy oppside: i bakrom, mellom stopper og back – eller drible.", words: ["godfeil", "rom", "vende"] } ] },
-    { id: "P3", name: "Omstillinger", weeks: [
+    { id: "P3", count: "Hvor mange ganger vant vi ballen innen 5 sekunder etter balltap?", name: "Omstillinger", weeks: [
       { w: 6, sub: "Offensiv balanse", focus: "Vi står klare før vi mister ballen: liketall eller +1 bak ballen.", words: ["balanse", "rettlop"] },
       { w: 7, sub: "Nullsituasjoner", focus: "Først på ballen: vinn duellene, de løse ballene og andreballene.", words: ["null", "skjerm"] },
       { w: 8, sub: "Vunnet – og fremover", focus: "Når vi vinner ballen: første touch og første pasning fremover.", words: ["touchfrem", "aapen"] } ] },
-    { id: "P4", name: "Høyt press", weeks: [
+    { id: "P4", count: "Hvor mange ballvinninger hadde vi på deres halvdel?", name: "Høyt press", weeks: [
       { w: 9, sub: "Når skal vi gå?", focus: "Kjenn pressignalene og styr dem dit vi vil.", words: ["trigger", "kommunikasjon"] },
       { w: 10, sub: "Hele laget flytter", focus: "Alle går sammen – og kommer tilbake sammen hvis presset blir slått.", words: ["skyv", "mann"] } ] },
-    { id: "P5", name: "Eksplosjon på siste tredjedel", weeks: [
+    { id: "P5", count: "Hvor mange ganger kom vi inn i boksen med ballen eller med et innlegg?", name: "Eksplosjon på siste tredjedel", weeks: [
       { w: 11, sub: "Når kan man drible?", focus: "Er du alene med keeper om du kommer forbi? Da går du.", words: ["eksplosjon", "godfeil"] },
       { w: 12, sub: "Påske", focus: "Fri. Løkkefotball hvis du har lyst.", words: [], off: true },
       { w: 13, sub: "Skape overtall", focus: "Overtall, bevegelse og frihet foran ballen – og avslutning.", words: ["overlap", "boks"] } ] },
-    { id: "P6", name: "Defensiv balanse", weeks: [
+    { id: "P6", count: "Hvor mange ganger kom ballen mellom eller bak oss?", name: "Defensiv balanse", weeks: [
       { w: 14, sub: "Skyve i ledd og 1 mot 1", focus: "Flytt sammen, sikre 1F – og vinn 1 mot 1.", words: ["skyv", "f1", "sikre"] } ] },
     { id: "P7", name: "Dødballer", weeks: [
       { w: 15, sub: "Klar for serien", focus: "Enkle varianter når vi har ballen – og når de har den.", words: [] } ] },
@@ -249,6 +251,18 @@ window.CONTENT = {
         { t: "Guardiola's Barcelona counter pressing", u: "https://www.youtube.com/watch?v=vP397_vH8xo" },
         { t: "Transition attack to defence – Barcelona six second rule", u: "https://www.youtube.com/watch?v=yc4gFLenLio" },
       ] },
+    { id: "scoregjenvinn", word: "SCORE ELLER GJENVINNE", tag: "Uten ball",
+      short: "Angrepet slutter ikke når vi mister ballen. Enten scorer vi – eller så vinner vi den tilbake med en gang.",
+      why: "Når vi spiller tett sammen, er det kort vei til ballen når vi mister den. Da starter neste angrep med en gang, høyt i banen.",
+      look: ["Er vi nær hverandre når vi angriper?", "Går de nærmeste rett på ballen når vi mister den?", "Fikk vi en ny mulighet i stedet for å løpe hjem?"],
+      ask: "Hva gjorde du de første sekundene etter at vi mistet ballen?",
+      videos: [] },
+    { id: "mellombak", word: "INGEN BALLER MELLOM OSS – INGEN BAK OSS", tag: "Uten ball",
+      short: "Når de har ballen, skal de ikke spille gjennom oss og ikke over oss. Vi står tett sammen og passer rommet bak.",
+      why: "De farligste pasningene går mellom spillerne våre og inn bak den bakerste. Stenger vi dem, må motstanderen spille rundt oss – der er det ufarlig.",
+      look: ["Er avstanden mellom oss liten nok til at ingen pasning kommer gjennom?", "Sikrer noen bak når vi presser høyt?", "Støter leddene bak opp når laget går fremover?"],
+      ask: "Hvor kom ballen gjennom eller bak oss – og hvem kunne stengt det?",
+      videos: [] },
     { id: "balanse", word: "OFFENSIV BALANSE", tag: "Uten ball",
       short: "Liketall eller +1: like mange av oss som de har angripere mellom ballen og eget mål – eller én flere.",
       why: "Da tåler vi et balltap – og tør å angripe med mange. Ligger de igjen med en spiss, står vi i ryggen hans hele veien, og trekker han ned for å forsvare, følger stopperen med. Ligger ingen igjen, flytter alle ledd høyere og forsvarer rommene foran der situasjonen oppstår. Keeper og forsvar organiserer.", look: ["Telle: Hvor mange av dem står klare til å kontre, og hvor mange av oss står bak ballen?", "Hvem står igjen når backene går høyt – to stoppere og sekseren?"], ask: "Hvem holder balansen når begge backene er høyt?",
@@ -337,6 +351,12 @@ window.CONTENT = {
       look: ["Går alle til målscoreren – også keeperen og stopperne?", "Får den som slo pasningen skryt?", "Feirer vi like mye uansett hvem som scorer?"],
       ask: "Hvem fortjente skryt for målet – foruten målscoreren?",
       videos: [] },
+    { id: "etterkamp", word: "LÆR – SLIPP – VIDERE", tag: "Holdning",
+      short: "Etter kampen finner du én konkret ting du kan lære. Så er du ferdig med den kampen – og klar for neste oppgave.",
+      why: "En dårlig kamp skal ikke definere deg. Vi lærer noe konkret, er snille med oss selv, og ser fremover. Selvaksept er noe man kan trene på.",
+      look: ["Kan du si én ting du lærte i dag?", "Snakker du om deg selv slik du ville snakket til en lagkamerat?", "Er du klar for neste økt?"],
+      ask: "Hva er den ene tingen du tar med deg fra kampen?",
+      videos: [] },
     { id: "konkurrere", word: "MED HVERANDRE, IKKE MOT", tag: "Holdning",
       short: "Vi konkurrerer med hverandre, ikke mot hverandre. Konkurransen om plassene gjør oss bedre – men den går aldri ut over tryggheten i gruppa.",
       why: "Én spiller trenger ikke å bli dårligere for at en annen skal bli bedre. Når vi pusher hverandre og samtidig heier på hverandre, blir alle bedre – og laget sterkere.",
@@ -388,7 +408,8 @@ window.CONTENT = {
     { h: "Vi tør å feile", p: "Gode feil er en del av læringen. Vi teller dem ikke mot deg – vi heier på dem." },
     { h: "Teknikk med mening", p: "Egne teknikkbolker bruker vi mest til avslutninger og moro. Resten av teknikken trener vi i spill." },
     { h: "Slik er en økt bygd opp", p: "Hver økt har tre deler: 1) FIFA 11+ Kids som oppvarming (ca. 20 min). 2) Én eller to øvelser om ukas tema (ca. 25 min). 3) Kamp – alltid. Kampen har regler som passer temaet, og den er størst på slutten av økta." },
-    { h: "Uka vår", p: "Ikke alle økter er like harde. Lengst fra kamp spiller vi små kamper med mange dueller og vendinger (4 mot 4 til 5 mot 5). Midt i uka spiller vi på stor bane med mer løping (7 mot 7 til 9 mot 9). Dagen før kamp er det konkurransedag." },
+    { h: "Uka vår", p: "Hver økt i uka har sitt formål. Etter kamp regulerer vi: rolig, refleksjon og «lær – slipp – videre». Så utfordrer vi: tøffere innhold og høyere krav. Så konkurrerer vi: poeng, dueller og glede ved å vinne. Dagen før kamp forbereder vi: kort og klart. På kampdagen uttrykker vi det vi har lært. Hvilke dager vi trener, kommer når treningstidene er klare." },
+    { h: "Treneren skal bli overflødig", p: "Vi er tett på når dere trenger retning, og trekker oss unna når dere kan selv. Derfor stiller vi spørsmål i stedet for å gi fasit. Målet er spillere som leser spillet selv – ikke spillere som venter på beskjed." },
     { h: "Konkurransedag", p: "Én økt i uka handler om lek, moro og konkurranser. Her bestemmer dere mye selv: dere kan velge lag, finne på en regel eller velge mellom konkurranser. Noen ganger henger det sammen med ukas tema, andre ganger ikke. Innsats teller like mye som å vinne." },
     { h: "Temaer gjennom året", p: "Året er delt i perioder med ett hovedtema om gangen – for eksempel «Spille oss fremover i banen» eller «Omstillinger». Du finner periodene i Kalender under Årshjulet. Temaene kommer tilbake flere ganger, og hver gang litt vanskeligere." },
     { h: "Fra lett til vanskelig", p: "I starten av et tema er vi ofte flere enn motstanderne og har mer plass. Etter hvert blir det likt antall, mindre plass og mindre tid – akkurat som i kamp. Klarer dere det nesten hver gang, gjør vi det vanskeligere." },
@@ -416,7 +437,8 @@ window.CONTENT = {
   ],
 
   parents: [
-    { h: "Vekst og modning", p: "Mange spillere er i eller på vei inn i vekstspurten. Da øker risikoen for belastningsplager i hæl og kne. Vi måler derfor høyde én gang i måneden – hjemme, uten sko, om morgenen, mot samme vegg. To målinger, bruk snittet. Vi måler ikke vekt." },
+    { h: "Spørsmål etter kamp", p: "Spør heller: Hadde du det gøy? Fikk du til det du prøvde på? Ga du alt du hadde? Og gjerne: Klarte dere ukas tema? Vi fjerner ikke ubehaget for gutta – vi støtter dem gjennom det." },
+    { h: "Vekst og modning", p: "Mange spillere er i eller på vei inn i vekstspurten. Da øker risikoen for belastningsplager i hæl og kne. Trenerne måler derfor høyden én fredag i måneden – uten sko, mot samme vegg. To målinger, vi bruker snittet. Vi måler ikke vekt." },
     { h: "Hvordan vi bruker målingene", p: "Treneren bruker høyden til å justere belastningen (grønn, gul eller rød sone). Tallene vises aldri for laget. En spiller i gul eller rød sone er alltid med laget, men gjør mindre av det tyngste." },
     { h: "Si fra om vondt", p: "Det skal aldri koste plass eller spilletid å si fra om smerter. Spilleren sier fra først. Foreldre er velkommen til å ta kontakt." },
     { h: "Samtykke og personvern", p: "Høyde og logg etter økt lagres bare når foresatte har gitt samtykke. Bare trenerteamet ser opplysningene, og de slettes ved sesongslutt. Ta kontakt med treneren for å gi eller trekke samtykke." },
