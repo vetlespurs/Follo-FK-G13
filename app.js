@@ -234,7 +234,7 @@ const app = $("#app");
 const isCoach = () => me?.role === "trener";
 
 function shell(active, inner) {
-  const tabs = [["hjem", "⌂", "Hjem"], ["uke", "◷", "Denne uka"], ["kalender", "▦", "Kalender"], isCoach() ? ["trener", "✎", "Trener"] : ["meg", "☺", "Min side"], ["mer", "☰", "Mer"]];
+  const tabs = [["hjem", "⌂", "Hjem"], ["uke", "◷", "Uka"], ["spillmodell", "◈", "Spillmodell"], isCoach() ? ["trener", "✎", "Trener"] : ["meg", "☺", "Min side"], ["mer", "☰", "Mer"]];
   const demoBar = DEMO ? `<div class="demo"><b>DEMO</b> – oppdiktede spillere, ingenting lagres. Se appen som:
     ${["trener", "spiller", "forelder"].map(r => `<button data-role="${r}" class="${me?.role === r ? "on" : ""}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("")}</div>` : "";
   app.innerHTML = `${demoBar}<header class="top"><a href="#/hjem" class="brandlink"><img src="logo.svg" alt="Follo FK" class="logoimg"><b>FOLLO FK <span>G13</span></b></a><a href="#/meg" class="who" title="Min side">${esc(me.name.split(" ")[0])} ☺</a></header><div class="stripe"></div>
@@ -325,7 +325,7 @@ async function pageWeek(main) {
   const inWeek = ss.filter(s => monday(s.date) === wk);
   const per = periods.find(p => today() >= p.start_date && today() <= p.end_date);
   const match = active.find(s => s.kind === "kamp");
-  main.innerHTML = `<p class="kicker">Uke ${week(wk)} · ${dShort(wk)}–${dShort(addDays(wk, 6))}</p><h1>Denne uka</h1>
+  main.innerHTML = `${ukeTabs("uke")}<p class="kicker">Uke ${week(wk)} · ${dShort(wk)}–${dShort(addDays(wk, 6))}</p><h1>Denne uka</h1>
   ${planCard(planNow())}
   ${next ? `<div class="card hero"><p class="kicker">Neste</p><h2 style="margin:0">${esc(next.title)}</h2>
     <p style="margin:4px 0 12px;text-transform:capitalize">${dayLong(next.date)} · ${hm(next.start_time)}–${hm(next.end_time)}</p>
@@ -361,6 +361,8 @@ const BODY = {
 };
 async function bodyCard(el) {
   if (!me.player_id) { el.innerHTML = ""; return; }
+  const pl = (await api.players().catch(() => [])).find(p => p.id === me.player_id);
+  if (!pl?.consent) { el.innerHTML = ""; return; }
   const rows = await api.bodyChecks(today(), me.player_id);
   const cur = rows[0]?.status || "klar";
   el.innerHTML = `<div class="card"><p class="kicker">Kroppssjekk i dag</p><h3 style="margin:2px 0 4px">${me.role === "spiller" ? "Hvordan er kroppen?" : "Hvordan er kroppen til barnet ditt?"}</h3>
@@ -400,13 +402,17 @@ function planList(n) {
   }).join("");
 }
 
+const subTabs = (items, on) => `<div class="seg subtabs">${items.map(([r, l]) => `<a href="#/${r}" class="${r === on ? "on" : ""}">${l}</a>`).join("")}</div>`;
+const ukeTabs = on => subTabs([["uke", "Denne uka"], ["kalender", "Kalender"]], on);
+const modelTabs = on => subTabs([["spillmodell", "Modell"], ["begreper", "Fotballspråk"]], on);
+
 /* ---------- Kalender ---------- */
 async function pageCalendar(main) {
   const [ss, periods, players] = await Promise.all([api.sessions(addDays(today(), -7), addDays(today(), 120)), api.periods(), isCoach() ? api.players() : []]);
   const per = periods.find(p => today() >= p.start_date && today() <= p.end_date) || periods[0];
   const byWeek = {}; ss.forEach(s => (byWeek[monday(s.date)] ||= []).push(s));
   const intentions = C.model.intentions.map(i => i.name).concat(["Konkurranser og avslutninger", "Keeper som frimann"]);
-  main.innerHTML = `<h1>Kalender</h1><p class="mute">Treninger, kamper og periodene i årshjulet.</p>
+  main.innerHTML = `${ukeTabs("kalender")}<h1>Kalender</h1><p class="mute">Treninger, kamper og periodene i årshjulet.</p>
   ${isCoach() ? `<details><summary>+ Ny økt eller kamp</summary><div><form id="sf">
     <div class="grid2"><div><label>Dato</label><input type="date" name="date" required value="${today()}"></div><div><label>Type</label><select name="kind">${Object.entries(kindLabel).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div></div>
     <label>Tittel</label><input name="title" value="Fellestrening" required>
@@ -452,22 +458,25 @@ function editSession(s) {
 
 /* ---------- Mer + innholdssider ---------- */
 function pageMore(main) {
-  const items = [["begreper", "Vårt fotballspråk", "Begrepene vi bruker – med videoeksempler fra proffene."], ["spillmodell", "Spillmodell", "Hvordan vi spiller med og uten ball."], ["opptreden", "Slik opptrer vi", "På trening, mot hverandre, når det går galt og på kamp."], ["slik-trener-vi", "Slik trener vi", "Hvorfor vi spiller mest, og hva gode feil er."], ["puls", "PULS", "Klubbens verdier – og hva de betyr for oss."], ["egentrening", "Egentrening", "Ball, sprint og styrke du kan gjøre selv."], ["foreldre", "For foreldre", "Vekst og modning, samtykke og personvern."], ["meg", "Min side", "Logg, høyde, passord og logg ut."]];
-  if (!isCoach()) items.unshift(["utvikling", me.role === "spiller" ? "Min utvikling" : "Utviklingen til barnet", "Mål, videoklipp, kamper og dialog med trenerne."]);
-  main.innerHTML = `<h1>Mer</h1>${items.map(([r, h, t]) => `<a href="#/${r}" style="text-decoration:none;color:inherit"><div class="card row between"><div><h3>${h}</h3><div class="mute small">${t}</div></div><b>›</b></div></a>`).join("")}`;
+  const groups = [
+    ["Laget vårt", [["puls", "PULS", "Klubbens verdier – og hva de betyr for oss."], ["opptreden", "Slik opptrer vi", "På trening, mot hverandre, når det går galt og på kamp."], ["slik-trener-vi", "Slik trener vi", "Hvordan uka ser ut, og hvorfor vi spiller mest."]]],
+    ["Hjemme", [["egentrening", "Egentrening", "Ball, sprint og styrke du kan gjøre selv."]]],
+    ["For foreldre", [["foreldre", "For foreldre", "Vekst og modning, spørsmål etter kamp, samtykke og personvern."]]],
+  ];
+  if (me.role === "forelder") groups.unshift(groups.pop());
+  main.innerHTML = `<h1>Mer</h1>${groups.map(([g, items]) => `<h2>${g}</h2>${items.map(([r, h, t]) => `<a href="#/${r}" style="text-decoration:none;color:inherit"><div class="card row between"><div><h3>${h}</h3><div class="mute small">${t}</div></div><b>›</b></div></a>`).join("")}`).join("")}`;
 }
 function pageModel(main) {
   const M = C.model;
-  main.innerHTML = `<a href="#/mer">‹ Mer</a><h1>Spillmodell</h1><p>${esc(M.intro)}</p>
+  main.innerHTML = `${modelTabs("spillmodell")}<h1>Spillmodell</h1><p>${esc(M.intro)}</p>
   <div class="seg" id="shape">${Object.entries(M.shapes).map(([k, v], i) => `<button class="${i ? "" : "on"}" data-s="${k}">${v.label}</button>`).join("")}</div>
   <div class="pitch" id="pitch" style="margin-top:10px"><div class="half"></div><div class="box"></div>${M.shapes["4-3-1"].pos.map((p, i) => `<div class="p ${p[0] === "K" ? "k" : ""}" data-i="${i}" style="left:${p[1]}%;top:${p[2]}%">${p[0]}</div>`).join("")}</div>
   <p class="small mute" style="text-align:center;margin-top:6px">${esc(M.roleNote)}</p><div id="role"></div>
-  <h2>Våre fem prinsipper</h2><div class="card principles"><p class="kicker">${esc(M.principles.title)}</p><ol>${M.principles.items.map(x => `<li><b>${esc(x.h)}</b><span>${esc(x.p)}</span></li>`).join("")}</ol><p class="small mute" style="margin:6px 0 0">${esc(M.principles.note)}</p></div>
-  <h2>Lagsintensjoner</h2>${M.intentions.map(i => `<details><summary>${esc(i.name)} <span class="pill ${i.phase === "Uten ball" ? "y" : ""}" style="margin-left:6px">${i.phase}</span></summary><div><p>${esc(i.text)}</p><ul class="clean">${i.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${(i.videos || []).length ? `<div class="vgrid" style="margin-top:10px">${i.videos.map(videoCard).join("")}</div>` : ""}</div></details>`).join("")}
-  <h2>Balanse</h2><div class="card">${esc(M.balance)}</div>
+  <h2>Våre fem prinsipper</h2><p class="kicker" style="margin:-4px 0 6px">${esc(M.principlesTitle)}</p>
+  ${["Med ball", "Uten ball"].map(ph => `<p class="small mute" style="margin:10px 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">${ph}</p>${M.intentions.filter(i => i.phase === ph).map(i => `<details class="prin"><summary><span class="num">${M.intentions.indexOf(i) + 1}</span><span><b>${esc(i.name)}</b><span class="small mute" style="display:block;font-weight:400">${esc(i.text)}</span></span></summary><div><ul class="clean">${i.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${(i.videos || []).length ? `<div class="vgrid" style="margin-top:10px">${i.videos.map(videoCard).join("")}</div>` : ""}</div></details>`).join("")}`).join("")}
+  <p class="small mute">${esc(M.principlesNote)}</p>
   <h2>Gode og dårlige feil</h2><div class="grid2"><div class="card" style="background:var(--green-l)"><h3 style="color:var(--green)">God feil</h3><ul class="clean small">${M.errors.good.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div><div class="card" style="background:var(--red-l)"><h3 style="color:var(--red)">Dårlig feil</h3><ul class="clean small">${M.errors.bad.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
-  <h2>Vårt fotballspråk</h2><div class="chips">${C.concepts.map(c => isOpen(c.id) ? `<a class="chip" href="#/begrep/${c.id}">${esc(c.word)}</a>` : `<span class="chip locked">🔒 ${esc(c.word)}</span>`).join("")}</div>
-  <h2>Slik scanner du</h2><div class="card"><ol style="margin:0;padding-left:18px">${M.scan.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>`;
+  <a class="card row between" href="#/begreper" style="text-decoration:none;color:inherit"><div><h3>Vårt fotballspråk</h3><div class="small mute">Ordene vi bruker på trening og kamp.</div></div><b>›</b></a>`;
   $$("#shape button").forEach(b => b.onclick = () => { $$("#shape button").forEach(x => x.classList.toggle("on", x === b)); const pos = M.shapes[b.dataset.s].pos; $$("#pitch .p").forEach((el, i) => { el.style.left = pos[i][1] + "%"; el.style.top = pos[i][2] + "%"; el.textContent = pos[i][0]; }); });
   $$("#pitch .p").forEach(el => { el.style.cursor = "pointer"; el.onclick = () => { const r = M.roles[el.textContent]; if (!r) return; $$("#pitch .p").forEach(x => x.classList.toggle("sel", x === el)); $("#role").innerHTML = `<div class="card"><p class="kicker">${esc(el.textContent)} · ${esc(r.fn)}</p><h3 style="margin:2px 0 6px">${esc(r.name)}</h3><ul class="clean">${r.tasks.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`; }; });
 }
@@ -494,7 +503,7 @@ function videoCard(v) {
 }
 function pageConcepts(main) {
   const groups = ["Grunnbegreper", "Med ball", "Siste tredjedel", "Uten ball", "Holdning"];
-  main.innerHTML = `<a href="#/mer">‹ Mer</a><h1 style="margin-top:8px">Vårt fotballspråk</h1><p class="mute">Ordene vi bruker på trening og kamp. Trykk på et ord for forklaring og videoeksempler fra proffene. Ord med lås åpner seg når vi kommer til det temaet.</p>
+  main.innerHTML = `${modelTabs("begreper")}<h1 style="margin-top:8px">Vårt fotballspråk</h1><p class="mute">Ordene vi bruker på trening og kamp. Trykk på et ord for forklaring og videoeksempler fra proffene. Ord med lås åpner seg når vi kommer til det temaet.</p>
   ${groups.map(g => `<h2>${g}</h2><div class="cgrid">${C.concepts.filter(c => c.tag === g).map(c => isOpen(c.id) ? `<a class="ccard" href="#/begrep/${c.id}"><b>${esc(c.word)}</b><span>${esc(c.short)}</span>${c.videos.length ? `<em>▶ ${c.videos.length} video${c.videos.length > 1 ? "er" : ""}</em>` : ""}${isCoach() && openWeek(c.id) > curWeek() ? lockTag(c.id).replace("Åpnes", "Spillerne: åpnes") : ""}</a>` : `<div class="ccard locked"><b>${esc(c.word)}</b>${lockTag(c.id)}</div>`).join("")}</div>`).join("")}`;
 }
 function pageConcept(main, id) {
@@ -503,6 +512,7 @@ function pageConcept(main, id) {
   main.innerHTML = `<a href="#/begreper">‹ Vårt fotballspråk</a><p class="kicker" style="margin-top:10px">${esc(c.tag)}</p><h1>${esc(c.word)}</h1>
   <div class="card"><p style="font-size:17px;margin:0"><b>${esc(c.short)}</b></p></div>
   <div class="card"><h3>Hvorfor?</h3><p style="margin:0">${esc(c.why)}</p></div>
+  ${id === "aapen" ? `<div class="card"><h3>Slik scanner du</h3><ol style="margin:0;padding-left:18px">${C.model.scan.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>` : ""}
   ${c.svg ? `<div class="card" style="padding:8px"><div class="diagram">${c.svg}</div></div>` : ""}
   ${c.videos.length ? `<h2>Se på proffene</h2><div class="vgrid">${c.videos.map(videoCard).join("")}</div>` : ""}
   ${c.look.length ? `<h2>Se etter dette</h2><div class="card"><ul class="clean">${c.look.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
@@ -530,16 +540,11 @@ async function pageMe(main) {
   let player = null;
   if (me.player_id) player = (await api.players()).find(p => p.id === me.player_id);
   if (me.role === "spiller" || me.role === "forelder") {
-    const [goals, periods, hs, ss, logs] = await Promise.all([api.goals(me.player_id), api.periods(), api.heights(me.player_id), api.sessions(addDays(today(), -14), today()), me.role === "spiller" ? api.logs(me.player_id) : []]);
+    const [goals, periods, hs, ss, logs] = await Promise.all([api.goals(me.player_id), api.periods(), api.heights(me.player_id), [], []]);
     const per = periods.find(p => today() >= p.start_date && today() <= p.end_date);
     html += `<a href="#/utvikling" style="text-decoration:none"><div class="card hero"><p class="kicker">Individuell oppfølging</p><h2 style="margin:0 0 4px">${me.role === "spiller" ? "Min utvikling" : "Utviklingen til " + esc(player?.name || "barnet")}</h2>
       <p style="margin:0">Mål på kort og lang sikt, videoklipp, kampene dine og dialog med trenerne.</p>
       <p class="small" style="margin:8px 0 0">${goals.filter(g => g.status === "aktiv").length} aktive mål${per ? " · " + esc(per.name) : ""} · Åpne ›</p></div></a>`;
-    if (me.role === "spiller") {
-      const past = ss.filter(s => s.date <= today() && !s.cancelled && s.kind !== "kamp").reverse();
-      html += `<h2>Mine økter</h2><div class="card list">${past.map(s => { const l = logs.find(x => x.session_id === s.id); const d = parse(s.date);
-        return `<div class="item"><div class="date">${DAYS[d.getDay()]}<small>${pad(d.getDate())}.${pad(d.getMonth() + 1)}</small></div><div style="flex:1"><b>${esc(s.title)}</b><div class="small mute">${l ? "Logget" : "Ikke logget"}</div></div><a class="btn ${l ? "ghost" : ""} small" href="#/logg/${s.id}">${l ? "Endre" : "Logg"}</a></div>`; }).join("") || `<p class="mute">Ingen økter de siste 14 dagene.</p>`}</div>`;
-    }
     html += heightBlock(player, hs);
   }
   html += `<h2>Bytt passord</h2><form id="pw" class="card"><label>Nytt passord</label><input type="password" name="p" minlength="8" required><div class="hint">Minst 8 tegn.</div><label>Gjenta passord</label><input type="password" name="p2" minlength="8" required><div id="pwm"></div><button class="btn full">LAGRE PASSORD</button></form>
@@ -558,8 +563,7 @@ function heightBlock(player, hs) {
   const due = !s[0] || (Date.now() - parse(s[0].measured_on)) / 864e5 > 28;
   return `<h2>Høyde</h2><div class="card">${s[0] ? `<div class="row between"><b style="font-size:24px">${String(s[0].cm).replace(".", ",")} cm</b>${due ? '<span class="pill y">Tid for måling</span>' : ""}</div>
     <p class="small mute">Målt ${dShort(s[0].measured_on)}${s[1] ? ` · ${(s[0].cm - s[1].cm) >= 0 ? "+" : ""}${(s[0].cm - s[1].cm).toFixed(1).replace(".", ",")} cm siden ${dShort(s[1].measured_on)}` : ""}</p>` : `<p class="mute">Ingen målinger ennå.</p>`}
-    <p class="small">Mål én gang i måneden hjemme: om morgenen, uten sko, mot samme vegg. Mål to ganger og bruk snittet.</p>
-    <form id="hf"><div class="grid2"><div><label>Høyde i cm</label><input name="cm" inputmode="decimal" placeholder="f.eks. 158,5" required></div><div><label>Dato</label><input type="date" name="d" value="${today()}" required></div></div><div id="hm"></div><button class="btn full">LAGRE HØYDE</button></form>
+    <p class="small">Trenerne måler høyden én fredag i måneden – uten sko, mot samme vegg.</p>
     ${s.length ? `<details style="margin-top:12px"><summary>Tidligere målinger</summary><div>${s.map((h, i) => `<div class="row between small" style="padding:4px 0;border-top:1px solid var(--line)"><span>${dShort(h.measured_on)}</span><b>${String(h.cm).replace(".", ",")} cm</b><span class="mute">${s[i + 1] ? ((h.cm - s[i + 1].cm) >= 0 ? "+" : "") + (h.cm - s[i + 1].cm).toFixed(1).replace(".", ",") : ""}</span></div>`).join("")}</div></details>` : ""}</div>`;
 }
 function bindHeight(player) {
@@ -611,7 +615,7 @@ async function pageCoach(main) {
   <h2>Spillere</h2><div class="card list">${players.map(p => { const g = G[p.id]; return `<a class="item" href="#/spiller/${p.id}" style="text-decoration:none;color:inherit"><div style="flex:1"><b>${esc(p.name)}</b><div class="small mute">${esc(p.position || "")} · ${profiles.filter(x => x.player_id === p.id && x.role === "forelder").length} foreldre · ${profiles.some(x => x.player_id === p.id && x.role === "spiller") ? "har konto" : "ingen konto"}</div></div>
     ${p.consent ? zonePill(g.zone) + (g.stale ? ' <span class="pill x">Mangler måling</span>' : "") : '<span class="pill x">Uten samtykke</span>'}</a>`; }).join("") || `<p class="mute">Legg til spillerne først.</p>`}</div>
   <details><summary>+ Legg til spiller</summary><div><form id="np"><label>Navn</label><input name="name" required><label>Posisjon</label><select name="position">${["Keeper", "Stopper", "Kanteier", "Sekser", "Åtter", "Spiss"].map(x => `<option>${x}</option>`).join("")}</select>
-    <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="consent" style="width:auto"> Foresatte har gitt samtykke til høyde og logg</label><div id="npm"></div><button class="btn full">LEGG TIL</button></form></div></details>
+    <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="consent" style="width:auto"> Foresatte har gitt samtykke til høyde og kroppssjekk</label><div id="npm"></div><button class="btn full">LEGG TIL</button></form></div></details>
   <h2>Ny konto</h2><div class="card"><p class="small mute">Lag en kode og send den til personen. Koden gjelder i 14 dager.</p>
     <div class="seg" id="role">${["spiller", "forelder", "trener"].map((r, i) => `<button type="button" data-r="${r}" class="${i ? "" : "on"}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("")}</div>
     <div id="rp"><label>Spiller</label><select id="cp">${players.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div>
@@ -632,19 +636,21 @@ async function pageCoach(main) {
   $("#np").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { await api.addPlayer({ name: v.name.trim(), position: v.position, consent: !!v.consent }); route(true); } catch (err) { msg($("#npm"), err.message); } };
 }
 async function pagePlayer(main, id) {
-  const [players, hs, logs, goals, ss] = await Promise.all([api.players(), api.heights(id), api.logs(id), api.goals(id), api.sessions(addDays(today(), -90), today())]);
+  const [players, hs, goals, bcs] = await Promise.all([api.players(), api.heights(id), api.goals(id), api.bodyChecks(addDays(today(), -30), id).catch(() => [])]);
   const p = players.find(x => x.id === id); if (!p) { main.innerHTML = "Fant ikke spilleren."; return; }
   const g = growth(hs);
   const sh = [...hs].sort((a, b) => b.measured_on.localeCompare(a.measured_on));
   main.innerHTML = `<a href="#/trener">‹ Trener</a><h1 style="margin-top:8px">${esc(p.name)}</h1><p class="mute">${esc(p.position || "")}</p>
-  <div class="card"><label style="font-weight:400;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="cons" ${p.consent ? "checked" : ""} style="width:auto"> Samtykke fra foresatte til høyde og logg</label></div>
+  <div class="card"><label style="font-weight:400;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="cons" ${p.consent ? "checked" : ""} style="width:auto"> Samtykke fra foresatte til høyde og kroppssjekk</label></div>
   <h2>Vekst</h2><div class="card">${p.consent ? `<div class="row between">${zonePill(g.zone)}${g.stale ? '<span class="pill x">Mangler måling</span>' : ""}</div>
     ${g.last != null ? `<p class="small" style="margin-top:8px">Siste måned: <b>${g.last.toFixed(1).replace(".", ",")} cm/mnd</b> · Snitt siste 3 mnd: <b>${g.avg.toFixed(1).replace(".", ",")} cm/mnd</b></p>` : ""}
     ${g.zone !== "ukjent" ? `<p class="small">${TILTAK[g.zone]}</p>` : ""}
-    ${sh.map((h, i) => `<div class="row between small" style="padding:4px 0;border-top:1px solid var(--line)"><span>${dShort(h.measured_on)}</span><b>${String(h.cm).replace(".", ",")} cm</b><span class="mute">${sh[i + 1] ? ((h.cm - sh[i + 1].cm) >= 0 ? "+" : "") + (h.cm - sh[i + 1].cm).toFixed(1).replace(".", ",") : ""}</span></div>`).join("") || '<p class="mute">Ingen målinger.</p>'}` : '<p class="mute" style="margin:0">Uten samtykke lagres ikke høyde.</p>'}</div>
+    ${sh.map((h, i) => `<div class="row between small" style="padding:4px 0;border-top:1px solid var(--line)"><span>${dShort(h.measured_on)}</span><b>${String(h.cm).replace(".", ",")} cm</b><span class="mute">${sh[i + 1] ? ((h.cm - sh[i + 1].cm) >= 0 ? "+" : "") + (h.cm - sh[i + 1].cm).toFixed(1).replace(".", ",") : ""}</span></div>`).join("") || '<p class="mute">Ingen målinger.</p>'}
+    <form id="hf" style="margin-top:10px"><div class="grid2"><div><label>Høyde i cm</label><input name="cm" inputmode="decimal" placeholder="f.eks. 158,5" required></div><div><label>Dato</label><input type="date" name="d" value="${today()}" required></div></div><div id="hm"></div><button class="btn full">LAGRE MÅLING</button></form>` : '<p class="mute" style="margin:0">Uten samtykke lagres ikke høyde.</p>'}</div>
   <a href="#/utvikling/${id}" style="text-decoration:none"><div class="card hero"><p class="kicker">Individuell oppfølging</p><h2 style="margin:0 0 4px">Mål, video og kamper</h2><p style="margin:0">${goals.filter(g => g.status === "aktiv").length} aktive mål · Åpne ›</p></div></a>
-  <h2>Logg (siste 90 dager)</h2><div class="card list">${logs.map(l => { const s = ss.find(x => x.id === l.session_id); return `<div class="item" style="align-items:flex-start"><span class="pill ${l.pain === "mye" ? "r" : l.pain === "litt" ? "y" : "g"}">${l.pain}</span><div class="small" style="flex:1"><b>${s ? dShort(s.date) + " · " + esc(s.title) : ""}</b>${l.pain_where ? `<div>Vondt: ${esc(l.pain_where)}</div>` : ""}<div>Bra: ${[l.good1, l.good2, l.good3].filter(Boolean).map(esc).join(" · ") || "–"}</div><div>Bedre: ${esc(l.better || "–")}</div>${l.wants_talk ? "<div><b>Vil prate med treneren</b></div>" : ""}</div></div>`; }).join("") || '<p class="mute">Ingen logger.</p>'}</div>`;
+  <h2>Kroppssjekk (siste 30 dager)</h2><div class="card list">${bcs.filter(b => b.status !== "klar").map(b => `<div class="item"><span class="pill ${BODY[b.status].c}">${b.status === "redusert" ? "Redusert" : "Tilpasset"}</span><div style="flex:1"><span class="small mute">${dShort(b.day)}</span><div class="small">${BODY[b.status].t}</div></div></div>`).join("") || `<p class="mute" style="margin:0">Har stått på «Klar» hele perioden.</p>`}</div>`;
   $("#cons").onchange = async e => { await api.updatePlayer(id, { consent: e.target.checked }); route(true); };
+  bindHeight(p);
 }
 
 /* ---------- Individuell oppfølging ---------- */
@@ -732,7 +738,7 @@ async function route(force) {
     const coachOnly = ["trener", "spiller"];
     if (coachOnly.includes(r) && !isCoach()) { location.hash = "#/hjem"; return; }
     const pages = { begreper: pageConcepts, begrep: m => pageConcept(m, arg), opptreden: pageConduct, "slik-trener-vi": pageMethod, hjem: pageHome, uke: pageWeek, kalender: pageCalendar, mer: pageMore, spillmodell: pageModel, puls: pagePuls, egentrening: pageTraining, foreldre: pageParents, meg: pageMe, logg: m => pageLog(m, arg), trener: pageCoach, spiller: m => pagePlayer(m, arg), utvikling: m => pageDev(m, arg) };
-    const tab = { begreper: "mer", begrep: "mer", opptreden: "mer", "slik-trener-vi": "mer", spillmodell: "mer", puls: "mer", egentrening: "mer", foreldre: "mer", logg: "meg", spiller: "trener", utvikling: isCoach() ? "trener" : "meg" }[r] || r;
+    const tab = { kalender: "uke", begreper: "spillmodell", begrep: "spillmodell", opptreden: "mer", "slik-trener-vi": "mer", spillmodell: "spillmodell", puls: "mer", egentrening: "mer", foreldre: "mer", logg: "meg", spiller: "trener", utvikling: isCoach() ? "trener" : "meg" }[r] || r;
     const main = shell(tab, `<p class="loading">Laster …</p>`);
     await (pages[r] || pageHome)(main);
     if (gen === routeGen) window.scrollTo(0, 0);
