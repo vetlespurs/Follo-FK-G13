@@ -353,14 +353,15 @@ function planCard(n) {
   const { p, x, soon } = n;
   const w = x ? x.w : week(monday(today()));
   return `<div class="card"><p class="kicker">${soon ? "Første uke" : "Ukas tema"} · Uke ${w} · ${dShort(wkStart(w))}–${dShort(addDays(wkStart(w), 6))}</p>
-    <span class="pill">${esc(p.name)}</span>${x ? `<h2 style="margin:8px 0 2px">${esc(x.sub)}</h2><p class="mute" style="margin:0">${esc(x.focus)}</p>${wordChips(x.words)}` : `<p class="mute" style="margin:8px 0 0">${esc(p.text || "")}</p>`}</div>`;
+    <span class="pill">${esc(p.name)}</span>${x ? `<h2 style="margin:8px 0 2px">${esc(x.sub)}</h2><p class="mute" style="margin:0">${esc(x.focus)}</p>${wordChips(x.words)}` : `<p class="mute" style="margin:8px 0 0">${esc(p.text || "")}</p>`}${p.count ? `<p class="small" style="margin:10px 0 0"><b>Dette teller vi i kamp:</b> ${esc(p.count)}</p>` : ""}</div>`;
 }
 function planList(n) {
   return C.plan.map(p => {
     const open = n && n.p === p;
     const rows = p.weeks ? p.weeks.map(x => `<div class="wrow ${n && n.x === x ? "now" : ""} ${x.off ? "off" : ""}"><div class="wk">Uke ${x.w}<small>${dShort(wkStart(x.w))}</small></div><div style="flex:1"><b>${esc(x.sub)}</b><div class="small mute">${esc(x.focus)}</div>${wordChips(x.words)}</div></div>`).join("")
       : `<p class="small mute" style="margin:0">${esc(p.text)}</p>`;
-    return `<details ${open ? "open" : ""}><summary>${esc(p.name)} <span class="small mute" style="font-weight:400">· uke ${pFrom(p)}${pTo(p) !== pFrom(p) ? "–" + pTo(p) : ""}</span></summary><div>${rows}</div></details>`;
+    const cnt = p.count ? `<p class="small" style="margin:8px 0 0"><b>Dette teller vi i kamp:</b> ${esc(p.count)}</p>` : "";
+    return `<details ${open ? "open" : ""}><summary>${esc(p.name)} <span class="small mute" style="font-weight:400">· uke ${pFrom(p)}${pTo(p) !== pFrom(p) ? "–" + pTo(p) : ""}</span></summary><div>${rows}${cnt}</div></details>`;
   }).join("");
 }
 
@@ -425,13 +426,14 @@ function pageModel(main) {
   main.innerHTML = `<a href="#/mer">‹ Mer</a><h1>Spillmodell</h1><p>${esc(M.intro)}</p>
   <div class="seg" id="shape">${Object.entries(M.shapes).map(([k, v], i) => `<button class="${i ? "" : "on"}" data-s="${k}">${v.label}</button>`).join("")}</div>
   <div class="pitch" id="pitch" style="margin-top:10px"><div class="half"></div><div class="box"></div>${M.shapes["4-3-1"].pos.map((p, i) => `<div class="p ${p[0] === "K" ? "k" : ""}" data-i="${i}" style="left:${p[1]}%;top:${p[2]}%">${p[0]}</div>`).join("")}</div>
-  <p class="small mute" style="text-align:center;margin-top:6px">Backene (2 og 5) spiller både back og kant. Formasjon er mindre viktig enn prinsippene.</p>
+  <p class="small mute" style="text-align:center;margin-top:6px">${esc(M.roleNote)}</p><div id="role"></div>
   <h2>Lagsintensjoner</h2>${M.intentions.map(i => `<details><summary>${esc(i.name)} <span class="pill ${i.phase === "Uten ball" ? "y" : ""}" style="margin-left:6px">${i.phase}</span></summary><div><p>${esc(i.text)}</p><ul class="clean">${i.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${(i.videos || []).length ? `<div class="vgrid" style="margin-top:10px">${i.videos.map(videoCard).join("")}</div>` : ""}</div></details>`).join("")}
   <h2>Balanse</h2><div class="card">${esc(M.balance)}</div>
   <h2>Gode og dårlige feil</h2><div class="grid2"><div class="card" style="background:var(--green-l)"><h3 style="color:var(--green)">God feil</h3><ul class="clean small">${M.errors.good.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div><div class="card" style="background:var(--red-l)"><h3 style="color:var(--red)">Dårlig feil</h3><ul class="clean small">${M.errors.bad.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
   <h2>Vårt fotballspråk</h2><div class="chips">${C.concepts.map(c => `<a class="chip" href="#/begrep/${c.id}">${esc(c.word)}</a>`).join("")}</div>
   <h2>Slik scanner du</h2><div class="card"><ol style="margin:0;padding-left:18px">${M.scan.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>`;
   $$("#shape button").forEach(b => b.onclick = () => { $$("#shape button").forEach(x => x.classList.toggle("on", x === b)); const pos = M.shapes[b.dataset.s].pos; $$("#pitch .p").forEach((el, i) => { el.style.left = pos[i][1] + "%"; el.style.top = pos[i][2] + "%"; el.textContent = pos[i][0]; }); });
+  $$("#pitch .p").forEach(el => { el.style.cursor = "pointer"; el.onclick = () => { const r = M.roles[el.textContent]; if (!r) return; $$("#pitch .p").forEach(x => x.classList.toggle("sel", x === el)); $("#role").innerHTML = `<div class="card"><p class="kicker">${esc(el.textContent)} · ${esc(r.fn)}</p><h3 style="margin:2px 0 6px">${esc(r.name)}</h3><ul class="clean">${r.tasks.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`; }; });
 }
 function pagePuls(main) {
   const team = C.pulsTeam;
