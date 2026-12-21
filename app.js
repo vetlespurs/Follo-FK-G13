@@ -394,7 +394,7 @@ function introSteps() {
     { h: `Velkommen, ${esc(me.name.split(" ")[0])}!`, b: `<p>Dette er lagappen til Follo G13. Her samler trenerne alt ${parent ? "du og barnet ditt" : "du"} trenger: beskjeder, ukas tema, spillmodellen og ${parent ? "utviklingen til barnet" : coach ? "oppfølgingen av hver spiller" : "din egen utvikling"}.</p><p><b>Oppmøte svarer du fortsatt på i Spond.</b> Alt annet finner du her.</p><p class="small mute">Det tar to minutter å komme i gang. Trykk «Neste».</p>` },
     { h: "1. Legg appen på hjemskjermen", b: isStandalone() ? `<div class="msg ok">Du har allerede åpnet appen fra hjemskjermen ✓</div>` : `<p>Da åpner den seg som en vanlig app, og du kan få varsler.</p>${HOME_HOWTO()}` },
     { h: "2. Slå på varsler", b: `<p><b>Dette er det viktigste steget.</b> Med varsler får du beskjed med en gang når:</p><ul class="clean"><li>📣 trenerne legger ut en beskjed eller et spørsmål</li><li>💬 noen kommenterer ${parent ? "målene til barnet ditt" : coach ? "et mål eller et innslag" : "målene dine"}</li><li>▶ det kommer et videoklipp eller en kamp ${coach ? "på en spiller" : "til deg"}</li><li>📅 en økt får en beskjed, for eksempel «ta med innesko»</li></ul><div id="introPush"></div><p class="small mute">Du kan slå varsler av og på senere under ${coach ? "Trener" : "Min side"}. Slå på på hver enhet du bruker.</p>`, push: true },
-    { h: "3. Slik finner du fram", b: `<div class="list"><div class="item"><b style="width:112px;flex:none">⌂ Hjem</b><span class="small">Siden sist, beskjeder${coach ? "" : " og kroppssjekken"}.</span></div><div class="item"><b style="width:112px;flex:none">◷ Uka</b><span class="small">Neste økt, ukas tema og kalenderen.</span></div><div class="item"><b style="width:112px;flex:none">◈ Spillmodell</b><span class="small">Hvordan vi spiller, rollene og fotballspråket vårt. Ord med lås åpner seg når vi kommer dit.</span></div><div class="item"><b style="width:112px;flex:none">${coach ? "✎ Trener" : "☺ Min side"}</b><span class="small">${coach ? "Kroppssjekk, spillere, bilder, høyde og koder." : parent ? "Utviklingen til barnet: mål, video, kamper og dialog med trenerne." : "Din utvikling: mål, video, kamper og dialog med trenerne."}</span></div><div class="item"><b style="width:112px;flex:none">☰ Mer</b><span class="small">PULS, slik vi opptrer og trener, egentrening${coach ? "" : " og info til foreldre"}.</span></div></div>` },
+    { h: "3. Slik finner du fram", b: `<div class="list"><div class="item"><b style="width:112px;flex:none">⌂ Hjem</b><span class="small">Siden sist, beskjeder${coach ? "" : " og kroppssjekken"}.</span></div><div class="item"><b style="width:112px;flex:none">◷ Uka</b><span class="small">Neste økt, ukas tema og kalenderen.</span></div><div class="item"><b style="width:112px;flex:none">◈ Spillmodell</b><span class="small">Hvordan vi spiller, rollene og fotballspråket vårt. Ord med lås åpner seg når vi kommer dit.</span></div><div class="item"><b style="width:112px;flex:none">${coach ? "✎ Trener" : "☺ Min side"}</b><span class="small">${coach ? "Kroppssjekk, spillere, bilder, høyde og koder." : parent ? "Utviklingen til barnet: mål, video, kamper og dialog med trenerne." : "Din utvikling: mål, video, kamper og dialog med trenerne."}</span></div><div class="item"><b style="width:112px;flex:none">☰ Mer</b><span class="small">PULS, slik vi opptrer og lærer, egentrening${coach ? "" : " og info til foreldre"}.</span></div></div>` },
     coach ? { h: "4. For trenere", b: `<ul class="clean"><li><b>Del noe nytt</b> på Hjem sender varsel til alle.</li><li>Skriver du en <b>beskjed på en økt</b> i kalenderen, får alle varsel.</li><li>Kommentarer på mål og innslag går til spilleren, foreldrene og trenerne.</li><li>Kroppssjekk og nye meldinger ser du under «Siden sist».</li></ul>` }
       : { h: "4. Kroppssjekk", b: `<p>På Hjem står kroppssjekken alltid på <b>«Klar for full økt»</b>. Du trenger bare å endre den når kroppen sier noe annet:</p><ul class="clean"><li><b>Ønsker redusert belastning</b> – støl eller tung kropp.</li><li><b>Trenger tilpasset økt</b> – smerte eller plage. Snakk med treneren.</li></ul><p class="small mute">Det koster aldri plass eller spilletid å si fra.</p>` },
     { h: "Klar!", b: `<p>Da er du i gang. Finner du ikke noe, ligger denne veiledningen under <b>Mer → Slik bruker du appen</b>.</p>` },
@@ -591,7 +591,7 @@ function editSession(s) {
 /* ---------- Mer + innholdssider ---------- */
 function pageMore(main) {
   const groups = [
-    ["Laget vårt", [["puls", "PULS", "Klubbens verdier – og hva de betyr for oss."], ["opptreden", "Slik opptrer vi", "På trening, mot hverandre, når det går galt og på kamp."], ["slik-trener-vi", "Slik trener vi", "Hvordan uka ser ut, og hvorfor vi spiller mest."]]],
+    ["Laget vårt", [["puls", "PULS", "Verdiene våre – hva de betyr, bestemmer vi sammen."], ["opptreden", "Slik opptrer vi", "På trening, mot hverandre, når det går galt og på kamp."], ["slik-trener-vi", "Slik lærer vi", "Hvordan uka ser ut, og hvorfor vi spiller mest."]]],
     ["Hjemme", [["egentrening", "Egentrening", "Ball, sprint og styrke du kan gjøre selv."]]],
     ["For foreldre", [["foreldre", "For foreldre", "Vekst og modning, spørsmål etter kamp, samtykke og personvern."]]],
     ["Om appen", [["velkommen", "Slik bruker du appen", "Hjemskjerm, varsler og hvor du finner ting."]]],
@@ -605,7 +605,7 @@ function pageModel(main) {
   <div class="seg" id="shape">${Object.entries(M.shapes).map(([k, v], i) => `<button class="${i ? "" : "on"}" data-s="${k}">${v.label}</button>`).join("")}</div>
   <div class="pitch" id="pitch" style="margin-top:10px"><div class="half"></div><div class="box"></div>${M.shapes["4-3-1"].pos.map((p, i) => `<div class="p ${p[0] === "K" ? "k" : ""}" data-i="${i}" style="left:${p[1]}%;top:${p[2]}%">${p[0]}</div>`).join("")}</div>
   <p class="small mute" style="text-align:center;margin-top:6px">${esc(M.roleNote)}</p><div id="role"></div>
-  <h2>Våre fem prinsipper</h2><p class="kicker" style="margin:-4px 0 6px">${esc(M.principlesTitle)}</p>
+  <h2>Våre fem prinsipper</h2>
   ${["Med ball", "Uten ball"].map(ph => `<p class="small mute" style="margin:10px 0 4px;font-weight:700;text-transform:uppercase;letter-spacing:.05em">${ph}</p>${M.intentions.filter(i => i.phase === ph).map(i => `<details class="prin"><summary><span class="num">${M.intentions.indexOf(i) + 1}</span><span><b>${esc(i.name)}</b><span class="small mute" style="display:block;font-weight:400">${esc(i.text)}</span></span></summary><div><ul class="clean">${i.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${i.svg ? `<div class="diagram" style="margin-top:10px">${i.svg}</div><p class="small mute" style="margin:6px 0 0">${esc(i.svgNote || "")}</p>` : ""}</div></details>`).join("")}`).join("")}
   <p class="small mute">${esc(M.principlesNote)}</p>
   <h2>Gode og dårlige feil</h2><div class="grid2"><div class="card" style="background:var(--green-l)"><h3 style="color:var(--green)">God feil</h3><ul class="clean small">${M.errors.good.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div><div class="card" style="background:var(--red-l)"><h3 style="color:var(--red)">Dårlig feil</h3><ul class="clean small">${M.errors.bad.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
@@ -616,7 +616,7 @@ function pageModel(main) {
 function pagePuls(main) {
   const team = C.pulsTeam;
   main.innerHTML = `<a href="#/mer">‹ Mer</a><h1>PULS</h1><p>PULS er verdiene til Follo FK. Hva bokstavene betyr for oss, bestemmer vi sammen.</p>
-  ${C.puls.map(x => `<div class="card"><div class="row"><div class="date" style="font-size:26px;min-width:56px">${x.l}</div><div><h3>${x.w}</h3><div class="small mute">Klubben: ${x.club.map(esc).join(" · ")}</div></div></div>
+  ${C.puls.map(x => `<div class="card"><div class="row"><div class="date" style="font-size:26px;min-width:56px">${x.l}</div><div><h3>${x.w}</h3></div></div>
   <p class="small" style="margin:10px 0 0"><b>For oss betyr det:</b> ${team[x.l]?.length ? team[x.l].map(esc).join(" · ") : '<span class="mute">Bestemmes på PULS-workshopen i januar.</span>'}</p></div>`).join("")}
   <p class="center mute">«${esc(C.motto)}»</p>`;
 }
@@ -659,7 +659,7 @@ function pageConduct(main) {
 }
 function pageMethod(main) {
   const F = C.follosofi;
-  main.innerHTML = `<a href="#/mer">‹ Mer</a><h1 style="margin-top:8px">Slik trener vi</h1><p class="mute">Hvorfor øktene ser ut som de gjør.</p>
+  main.innerHTML = `<a href="#/mer">‹ Mer</a><h1 style="margin-top:8px">Slik lærer vi</h1><p class="mute">Hvordan vi trener, og hvorfor øktene ser ut som de gjør.</p>
   <div class="card hero"><p class="kicker">Klubbens mål</p><h2 style="margin:0 0 6px">Follosofien</h2><p style="margin:0">${esc(F.intro)}</p></div>
   <div class="pillars">${F.pillars.map((x, i) => `<div class="pillar"><span class="pn">0${i + 1}</span><h3>${esc(x.h)}</h3><p class="small">${esc(x.p)}</p><p class="small"><b>Hos oss:</b> ${esc(x.how)}</p></div>`).join("")}</div>
   <h2>Veien til A-laget</h2><div class="card path">${F.path.map(([y, l, t]) => `<div class="step"><div class="yr">${esc(y)}<small>${esc(l)}</small></div><div>${esc(t)}</div></div>`).join("")}</div>
@@ -899,7 +899,7 @@ async function route(force) {
 
 api = DEMO ? demoApi() : supaApi();
 /* Automatisk oppdatering: laster appen på nytt når en ny versjon er lagt ut. */
-const APP_V = "20261221f";
+const APP_V = "20261221g";
 async function checkUpdate() {
   try {
     const t = await fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(r => r.text());
