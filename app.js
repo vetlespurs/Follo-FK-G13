@@ -120,6 +120,7 @@ function supaApi() {
     deleteFollowup: async id => ok(await sb.from("followup").delete().eq("id", id)),
     comments: async pid => ok(await sb.from("followup_comments").select("*").eq("player_id", pid).order("created_at")),
     addComment: async c => { const r = ok(await sb.from("followup_comments").insert(c).select().single()); notify("comment", r.id); return r; },
+    testPush: async () => { const { data, error } = await sb.functions.invoke("notify", { body: { type: "test" } }); if (error) throw new Error(error.message); return data; },
     saveSub: async (sub, ua) => { const j = sub.toJSON(); ok(await sb.from("push_subs").upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: ua }, { onConflict: "endpoint" })); },
     deleteSub: async endpoint => ok(await sb.from("push_subs").delete().eq("endpoint", endpoint)),
     deleteComment: async id => ok(await sb.from("followup_comments").delete().eq("id", id)),
@@ -212,7 +213,7 @@ function demoApi() {
     profiles: () => delay(db.profiles),
     periods: () => delay(db.periods),
     sessions: (from, to) => delay(db.sessions.filter(s => vis(s) && (!from || s.date >= from) && (!to || s.date <= to)).sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time))),
-    saveSub: async () => {}, deleteSub: async () => {},
+    saveSub: async () => {}, deleteSub: async () => {}, testPush: async () => ({ sent: 0 }),
     async addSession(s, ids) { db.sessions.push({ id: uid(), cancelled: false, ...s, players: s.for_all ? [] : ids }); },
     async updateSession(id, p) { Object.assign(db.sessions.find(x => x.id === id), p); },
     async deleteSession(id) { db.sessions = db.sessions.filter(x => x.id !== id); },
@@ -382,8 +383,9 @@ async function pushCard(el, compact) {
     unsupported: `<p class="small" style="margin:0">Denne nettleseren støtter ikke varsler. Prøv Chrome, Edge eller Safari (på iPhone: legg appen på hjemskjermen først).</p>`,
     demo: `<p class="small mute" style="margin:0">Varsler virker ikke i demoen.</p>`,
   }[st];
-  el.innerHTML = `${compact ? "" : `<h2>Varsler</h2>`}<div class="card">${compact ? "" : `<p class="small mute" style="margin:0 0 8px">Få beskjed når trenerne legger ut noe nytt, når noen kommenterer, og når det kommer en beskjed om en økt.</p>`}${txt}${st === "on" && !compact ? `<button class="btn ghost small" id="pushOff" style="margin-top:8px">Slå av på denne enheten</button>` : ""}<div id="pushMsg"></div></div>`;
+  el.innerHTML = `${compact ? "" : `<h2>Varsler</h2>`}<div class="card">${compact ? "" : `<p class="small mute" style="margin:0 0 8px">Få beskjed når trenerne legger ut noe nytt, når noen kommenterer, og når det kommer en beskjed om en økt.</p>`}${txt}${st === "on" ? `<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost small" id="pushTest">Send testvarsel til meg</button>${compact ? "" : `<button class="btn ghost small" id="pushOff">Slå av på denne enheten</button>`}</div>` : ""}<div id="pushMsg"></div></div>`;
   if ($("#pushOn", el)) $("#pushOn", el).onclick = async () => { try { $("#pushOn", el).disabled = true; await enablePush(); pushCard(el, compact); } catch (e) { msg($("#pushMsg", el), e.message); $("#pushOn", el).disabled = false; } };
+  if ($("#pushTest", el)) $("#pushTest", el).onclick = async () => { try { const r = await api.testPush(); msg($("#pushMsg", el), r.sent ? "Testvarsel sendt. Det kommer om noen sekunder." : "Fant ingen enhet med varsler på. Prøv å slå varsler av og på igjen.", r.sent ? "ok" : "err"); } catch (e) { msg($("#pushMsg", el), e.message); } };
   if ($("#pushOff", el)) $("#pushOff", el).onclick = async () => { await disablePush(); pushCard(el, compact); };
 }
 
@@ -899,7 +901,7 @@ async function route(force) {
 
 api = DEMO ? demoApi() : supaApi();
 /* Automatisk oppdatering: laster appen på nytt når en ny versjon er lagt ut. */
-const APP_V = "20261221g";
+const APP_V = "20261221h";
 async function checkUpdate() {
   try {
     const t = await fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(r => r.text());
