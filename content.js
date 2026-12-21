@@ -26,7 +26,7 @@ window.CONTENT = {
     ["Uka", "Neste økt, ukas tema og kalenderen med alle økter og kamper."],
     ["Spillmodell", "Hvordan vi spiller, rollene, de fem prinsippene og fotballspråket vårt."],
     ["Min side", "Din utvikling, mål og dialog med trenerne."],
-    ["Mer", "PULS, slik vi opptrer og trener, egentrening og info til foreldre."],
+    ["Mer", "PULS, slik vi opptrer og lærer, egentrening og info til foreldre."],
   ],
 
   puls: [
