@@ -66,6 +66,7 @@ function supaApi() {
   const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
   const email = u => `${u.toLowerCase()}@${CFG.EMAIL_DOMAIN || "brukere.follo-g13.invalid"}`;
   const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+  const notify = (type, id) => sb.functions.invoke("notify", { body: { type, id } }).catch(() => {});
   return {
     async me() {
       const { data: { session } } = await sb.auth.getSession();
@@ -95,15 +96,16 @@ function supaApi() {
       if (from) q = q.gte("date", from); if (to) q = q.lte("date", to);
       return ok(await q).map(s => ({ ...s, players: (s.session_players || []).map(x => x.player_id) }));
     },
-    async addSession(s, ids) {
+    async addSession(s, ids, quiet) {
       const row = ok(await sb.from("sessions").insert(s).select().single());
+      if (s.note && !quiet) notify("session", row.id);
       if (!s.for_all && ids.length) ok(await sb.from("session_players").insert(ids.map(player_id => ({ session_id: row.id, player_id }))));
       return row;
     },
     updateSession: async (id, p) => ok(await sb.from("sessions").update(p).eq("id", id)),
     deleteSession: async id => ok(await sb.from("sessions").delete().eq("id", id)),
     posts: async () => ok(await sb.from("posts").select("*").order("created_at", { ascending: false }).limit(30)),
-    addPost: async p => ok(await sb.from("posts").insert(p)),
+    addPost: async p => { const r = ok(await sb.from("posts").insert(p).select().single()); notify("post", r.id); return r; },
     deletePost: async id => ok(await sb.from("posts").delete().eq("id", id)),
     goals: async pid => ok(await sb.from("goals").select("*").eq("player_id", pid).order("created_at", { ascending: false })),
     addGoal: async g => ok(await sb.from("goals").insert(g)),
@@ -114,10 +116,12 @@ function supaApi() {
     addHeight: async h => ok(await sb.from("heights").upsert(h, { onConflict: "player_id,measured_on" })),
     deleteGoal: async id => ok(await sb.from("goals").delete().eq("id", id)),
     followup: async pid => ok(await sb.from("followup").select("*").eq("player_id", pid).order("created_at", { ascending: false })),
-    addFollowup: async f => ok(await sb.from("followup").insert(f)),
+    addFollowup: async f => { const r = ok(await sb.from("followup").insert(f).select().single()); notify("followup", r.id); return r; },
     deleteFollowup: async id => ok(await sb.from("followup").delete().eq("id", id)),
     comments: async pid => ok(await sb.from("followup_comments").select("*").eq("player_id", pid).order("created_at")),
-    addComment: async c => ok(await sb.from("followup_comments").insert(c)),
+    addComment: async c => { const r = ok(await sb.from("followup_comments").insert(c).select().single()); notify("comment", r.id); return r; },
+    saveSub: async (sub, ua) => { const j = sub.toJSON(); ok(await sb.from("push_subs").upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: ua }, { onConflict: "endpoint" })); },
+    deleteSub: async endpoint => ok(await sb.from("push_subs").delete().eq("endpoint", endpoint)),
     deleteComment: async id => ok(await sb.from("followup_comments").delete().eq("id", id)),
     bodyChecks: async (from, pid) => { let q = sb.from("body_check").select("*").gte("day", from).order("day", { ascending: false }); if (pid) q = q.eq("player_id", pid); return ok(await q); },
     setBodyCheck: async (pid, status) => ok(await sb.from("body_check").upsert({ player_id: pid, day: today(), status, updated_at: new Date().toISOString() }, { onConflict: "player_id,day" })),
@@ -208,6 +212,7 @@ function demoApi() {
     profiles: () => delay(db.profiles),
     periods: () => delay(db.periods),
     sessions: (from, to) => delay(db.sessions.filter(s => vis(s) && (!from || s.date >= from) && (!to || s.date <= to)).sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time))),
+    saveSub: async () => {}, deleteSub: async () => {},
     async addSession(s, ids) { db.sessions.push({ id: uid(), cancelled: false, ...s, players: s.for_all ? [] : ids }); },
     async updateSession(id, p) { Object.assign(db.sessions.find(x => x.id === id), p); },
     async deleteSession(id) { db.sessions = db.sessions.filter(x => x.id !== id); },
@@ -314,7 +319,7 @@ async function pageHome(main) {
   ${spondCard()}
   <div id="body"></div>
   ${(() => { const nw = planNow(); const wk = (nw?.x?.words || []).filter(isOpen); const cs = C.concepts.filter(c => isOpen(c.id) && c.videos.length); const c = wk.length ? C.concepts.find(x => x.id === wk[0]) : cs[week(today()) % cs.length]; return `<a href="#/begrep/${c.id}" style="text-decoration:none"><div class="card hero"><p class="kicker">Ukens begrep</p><h2 style="margin:0 0 4px">${esc(c.word)}</h2><p style="margin:0">${esc(c.short)}</p><p class="small" style="margin:8px 0 0">Se videoeksempler ›</p></div></a>`; })()}
-  <details><summary>Slik bruker du appen</summary><div>${C.howTo.map(([h, t]) => `<p><b>${h}:</b> ${t}</p>`).join("")}<p class="small mute">Tips: legg appen på hjemskjermen (Del → Legg til på Hjem-skjerm).</p></div></details>
+  <a href="#/velkommen" style="text-decoration:none;color:inherit"><div class="card row between"><div><h3 style="margin:0">Slik bruker du appen</h3><div class="small mute">Hjemskjerm, varsler og hvor du finner ting.</div></div><b>›</b></div></a>
   ${isCoach() ? `<details id="newpost"><summary>+ Del noe nytt med laget</summary><div><form id="pf">
     <label>Overskrift</label><input name="title" required><label>Lenke (YouTube, artikkel …)</label><input name="url" type="url" placeholder="https://">
     <label>Tekst</label><textarea name="body"></textarea><label>Spørsmål til spillerne</label><input name="question" placeholder="Hva hadde du gjort …?">
@@ -335,6 +340,81 @@ function postCard(p) {
     ${yt ? `<a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" style="width:100%;border-radius:12px;margin:6px 0"></a>` : ""}
     ${p.body ? `<p>${esc(p.body)}</p>` : ""}${p.question ? `<div class="msg info"><b>Spørsmål:</b> ${esc(p.question)}</div>` : ""}
     ${p.url ? `<a class="btn ghost small" href="${esc(p.url)}" target="_blank" rel="noopener">Åpne ›</a>` : ""}</div>`;
+}
+
+/* ---------- Varsler (push) ---------- */
+const VAPID_PUBLIC = "BNBqVEJEfOiSh8DoEXQjLE3veCQVqtS4vVLnoUWo5BoytwWopfFhG1t5Df9OWW1UR_McicSBnrlIwAooyCKYCNM";
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function pushStatus() {
+  if (DEMO) return "demo";
+  if (!pushSupported()) return isIOS() && !isStandalone() ? "ios-home" : "unsupported";
+  if (Notification.permission === "denied") return "blocked";
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = reg && await reg.pushManager.getSubscription();
+  return sub ? "on" : "off";
+}
+async function enablePush() {
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") throw new Error("Du må trykke «Tillat» for å få varsler.");
+  const reg = await navigator.serviceWorker.register("sw.js");
+  await navigator.serviceWorker.ready;
+  const key = Uint8Array.from(atob(VAPID_PUBLIC.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - VAPID_PUBLIC.length % 4) % 4)), c => c.charCodeAt(0));
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  await api.saveSub(sub, navigator.userAgent.slice(0, 200));
+}
+async function disablePush() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = reg && await reg.pushManager.getSubscription();
+  if (sub) { await api.deleteSub(sub.endpoint).catch(() => {}); await sub.unsubscribe(); }
+}
+const HOME_HOWTO = () => isIOS() ? `<ol class="steps"><li>Åpne appen i <b>Safari</b>.</li><li>Trykk på <b>Del-knappen</b> (firkanten med pil opp) nederst.</li><li>Velg <b>«Legg til på Hjem-skjerm»</b> og trykk <b>Legg til</b>.</li><li>Lukk Safari og åpne appen fra det nye ikonet.</li></ol>`
+  : /android/i.test(navigator.userAgent) ? `<ol class="steps"><li>Åpne appen i <b>Chrome</b>.</li><li>Trykk på <b>⋮</b> øverst til høyre.</li><li>Velg <b>«Installer app»</b> eller <b>«Legg til på startsiden»</b>.</li><li>Åpne appen fra det nye ikonet.</li></ol>`
+  : `<ol class="steps"><li>I Chrome eller Edge: trykk på <b>installer-ikonet</b> helt til høyre i adresselinja (en skjerm med pil).</li><li>Eller lagre siden som bokmerke.</li></ol>`;
+async function pushCard(el, compact) {
+  const st = await pushStatus();
+  const txt = {
+    on: `<div class="msg ok" style="margin:0">Varsler er slått på på denne enheten ✓</div>`,
+    off: `<p class="small" style="margin:0 0 8px">Du får ingen varsler ennå på denne enheten.</p><button class="btn full" id="pushOn">SLÅ PÅ VARSLER</button>`,
+    blocked: `<div class="msg err" style="margin:0">Varsler er blokkert for appen. Gå til innstillingene for nettleseren (eller telefonen), finn denne siden og velg «Tillat varsler». Kom så tilbake hit.</div>`,
+    "ios-home": `<div class="msg info" style="margin:0 0 8px">På iPhone kan du bare få varsler når appen ligger på hjemskjermen. Gjør dette først:</div>${HOME_HOWTO()}<p class="small mute" style="margin:6px 0 0">Når du åpner appen fra ikonet, kommer knappen for varsler her.</p>`,
+    unsupported: `<p class="small" style="margin:0">Denne nettleseren støtter ikke varsler. Prøv Chrome, Edge eller Safari (på iPhone: legg appen på hjemskjermen først).</p>`,
+    demo: `<p class="small mute" style="margin:0">Varsler virker ikke i demoen.</p>`,
+  }[st];
+  el.innerHTML = `${compact ? "" : `<h2>Varsler</h2>`}<div class="card">${compact ? "" : `<p class="small mute" style="margin:0 0 8px">Få beskjed når trenerne legger ut noe nytt, når noen kommenterer, og når det kommer en beskjed om en økt.</p>`}${txt}${st === "on" && !compact ? `<button class="btn ghost small" id="pushOff" style="margin-top:8px">Slå av på denne enheten</button>` : ""}<div id="pushMsg"></div></div>`;
+  if ($("#pushOn", el)) $("#pushOn", el).onclick = async () => { try { $("#pushOn", el).disabled = true; await enablePush(); pushCard(el, compact); } catch (e) { msg($("#pushMsg", el), e.message); $("#pushOn", el).disabled = false; } };
+  if ($("#pushOff", el)) $("#pushOff", el).onclick = async () => { await disablePush(); pushCard(el, compact); };
+}
+
+/* ---------- Velkommen: slik bruker du appen ---------- */
+function introSteps() {
+  const coach = isCoach(), parent = me.role === "forelder";
+  return [
+    { h: `Velkommen, ${esc(me.name.split(" ")[0])}!`, b: `<p>Dette er lagappen til Follo G13. Her samler trenerne alt ${parent ? "du og barnet ditt" : "du"} trenger: beskjeder, ukas tema, spillmodellen og ${parent ? "utviklingen til barnet" : coach ? "oppfølgingen av hver spiller" : "din egen utvikling"}.</p><p><b>Oppmøte svarer du fortsatt på i Spond.</b> Alt annet finner du her.</p><p class="small mute">Det tar to minutter å komme i gang. Trykk «Neste».</p>` },
+    { h: "1. Legg appen på hjemskjermen", b: isStandalone() ? `<div class="msg ok">Du har allerede åpnet appen fra hjemskjermen ✓</div>` : `<p>Da åpner den seg som en vanlig app, og du kan få varsler.</p>${HOME_HOWTO()}` },
+    { h: "2. Slå på varsler", b: `<p><b>Dette er det viktigste steget.</b> Med varsler får du beskjed med en gang når:</p><ul class="clean"><li>📣 trenerne legger ut en beskjed eller et spørsmål</li><li>💬 noen kommenterer ${parent ? "målene til barnet ditt" : coach ? "et mål eller et innslag" : "målene dine"}</li><li>▶ det kommer et videoklipp eller en kamp ${coach ? "på en spiller" : "til deg"}</li><li>📅 en økt får en beskjed, for eksempel «ta med innesko»</li></ul><div id="introPush"></div><p class="small mute">Du kan slå varsler av og på senere under ${coach ? "Trener" : "Min side"}. Slå på på hver enhet du bruker.</p>`, push: true },
+    { h: "3. Slik finner du fram", b: `<div class="list"><div class="item"><b style="width:112px;flex:none">⌂ Hjem</b><span class="small">Siden sist, beskjeder${coach ? "" : " og kroppssjekken"}.</span></div><div class="item"><b style="width:112px;flex:none">◷ Uka</b><span class="small">Neste økt, ukas tema og kalenderen.</span></div><div class="item"><b style="width:112px;flex:none">◈ Spillmodell</b><span class="small">Hvordan vi spiller, rollene og fotballspråket vårt. Ord med lås åpner seg når vi kommer dit.</span></div><div class="item"><b style="width:112px;flex:none">${coach ? "✎ Trener" : "☺ Min side"}</b><span class="small">${coach ? "Kroppssjekk, spillere, bilder, høyde og koder." : parent ? "Utviklingen til barnet: mål, video, kamper og dialog med trenerne." : "Din utvikling: mål, video, kamper og dialog med trenerne."}</span></div><div class="item"><b style="width:112px;flex:none">☰ Mer</b><span class="small">PULS, slik vi opptrer og trener, egentrening${coach ? "" : " og info til foreldre"}.</span></div></div>` },
+    coach ? { h: "4. For trenere", b: `<ul class="clean"><li><b>Del noe nytt</b> på Hjem sender varsel til alle.</li><li>Skriver du en <b>beskjed på en økt</b> i kalenderen, får alle varsel.</li><li>Kommentarer på mål og innslag går til spilleren, foreldrene og trenerne.</li><li>Kroppssjekk og nye meldinger ser du under «Siden sist».</li></ul>` }
+      : { h: "4. Kroppssjekk", b: `<p>På Hjem står kroppssjekken alltid på <b>«Klar for full økt»</b>. Du trenger bare å endre den når kroppen sier noe annet:</p><ul class="clean"><li><b>Ønsker redusert belastning</b> – støl eller tung kropp.</li><li><b>Trenger tilpasset økt</b> – smerte eller plage. Snakk med treneren.</li></ul><p class="small mute">Det koster aldri plass eller spilletid å si fra.</p>` },
+    { h: "Klar!", b: `<p>Da er du i gang. Finner du ikke noe, ligger denne veiledningen under <b>Mer → Slik bruker du appen</b>.</p>` },
+  ];
+}
+function pageIntro(main, arg) {
+  const steps = introSteps(); let i = Math.max(0, Math.min(steps.length - 1, Number(arg) || 0));
+  const draw = () => {
+    const s = steps[i];
+    main.innerHTML = `<div class="intro"><div class="dots">${steps.map((_, k) => `<span class="${k === i ? "on" : k < i ? "done" : ""}"></span>`).join("")}</div>
+      <h1>${s.h}</h1><div class="card">${s.b}</div>
+      <div class="row between" style="gap:10px">${i ? `<button class="btn ghost" id="back">‹ Tilbake</button>` : `<span></span>`}<button class="btn" id="next">${i === steps.length - 1 ? "GÅ TIL APPEN" : "NESTE ›"}</button></div>
+      ${i < steps.length - 1 ? `<p class="center" style="margin-top:12px"><a href="#" id="skip" class="small">Hopp over</a></p>` : ""}</div>`;
+    if (s.push) pushCard($("#introPush"), true);
+    const done = () => { try { localStorage.setItem("introDone", "1"); } catch (e) {} location.hash = "#/hjem"; };
+    $("#next").onclick = () => { if (i === steps.length - 1) done(); else { i++; draw(); window.scrollTo(0, 0); } };
+    if ($("#back")) $("#back").onclick = () => { i--; draw(); };
+    if ($("#skip")) $("#skip").onclick = e => { e.preventDefault(); done(); };
+  };
+  draw();
 }
 
 /* ---------- Siden sist ---------- */
@@ -489,7 +569,7 @@ async function pageCalendar(main) {
     e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const ids = $$("#pick input:checked").map(i => i.value);
     const base = { date: v.date, kind: v.kind, title: v.title, start_time: v.start_time || null, end_time: v.end_time || null, meet_time: v.meet_time || null, place: v.place, theme: v.theme, note: v.note, for_all: who === "all" };
     try { if (!base.for_all && !ids.length) throw new Error("Velg minst én spiller.");
-      const n = v.repeat ? 8 : 1; for (let i = 0; i < n; i++) await api.addSession({ ...base, date: addDays(v.date, 7 * i) }, ids);
+      const n = v.repeat ? 8 : 1; for (let i = 0; i < n; i++) await api.addSession({ ...base, date: addDays(v.date, 7 * i) }, ids, i > 0);
       route(true); } catch (err) { msg($("#sm"), err.message); }
   };
   $$("[data-edit]").forEach(el => el.onclick = () => editSession(ss.find(s => s.id === el.dataset.edit)));
@@ -514,6 +594,7 @@ function pageMore(main) {
     ["Laget vårt", [["puls", "PULS", "Klubbens verdier – og hva de betyr for oss."], ["opptreden", "Slik opptrer vi", "På trening, mot hverandre, når det går galt og på kamp."], ["slik-trener-vi", "Slik trener vi", "Hvordan uka ser ut, og hvorfor vi spiller mest."]]],
     ["Hjemme", [["egentrening", "Egentrening", "Ball, sprint og styrke du kan gjøre selv."]]],
     ["For foreldre", [["foreldre", "For foreldre", "Vekst og modning, spørsmål etter kamp, samtykke og personvern."]]],
+    ["Om appen", [["velkommen", "Slik bruker du appen", "Hjemskjerm, varsler og hvor du finner ting."]]],
   ];
   if (me.role === "forelder") groups.unshift(groups.pop());
   main.innerHTML = `<h1>Mer</h1>${groups.map(([g, items]) => `<h2>${g}</h2>${items.map(([r, h, t]) => `<a href="#/${r}" style="text-decoration:none;color:inherit"><div class="card row between"><div><h3>${h}</h3><div class="mute small">${t}</div></div><b>›</b></div></a>`).join("")}`).join("")}`;
@@ -600,12 +681,13 @@ async function pageMe(main) {
       <p class="small" style="margin:8px 0 0">${goals.filter(g => g.status === "aktiv").length} aktive mål${per ? " · " + esc(per.name) : ""} · Åpne ›</p></div></a>`;
     html += heightBlock(player, hs);
   }
-  html += `<h2>Bytt passord</h2><form id="pw" class="card"><label>Nytt passord</label><input type="password" name="p" minlength="8" required><div class="hint">Minst 8 tegn.</div><label>Gjenta passord</label><input type="password" name="p2" minlength="8" required><div id="pwm"></div><button class="btn full">LAGRE PASSORD</button></form>
+  html += `<div id="pushBox"></div><h2>Bytt passord</h2><form id="pw" class="card"><label>Nytt passord</label><input type="password" name="p" minlength="8" required><div class="hint">Minst 8 tegn.</div><label>Gjenta passord</label><input type="password" name="p2" minlength="8" required><div id="pwm"></div><button class="btn full">LAGRE PASSORD</button></form>
   <button class="btn ghost full" id="out">LOGG UT</button>`;
   main.innerHTML = html;
   $$("[data-goal]").forEach(b => b.onclick = async () => { await api.updateGoal(b.dataset.goal, { status: b.dataset.st }); route(true); });
   if ($("#gf")) $("#gf").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const per = (await api.periods()).find(p => today() >= p.start_date && today() <= p.end_date); try { await api.addGoal({ ...v, player_id: me.player_id, period_id: per?.id || null }); route(true); } catch (err) { msg($("#gm"), err.message); } };
   bindHeight(player);
+  pushCard($("#pushBox"));
   $("#pw").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { if (v.p !== v.p2) throw new Error("Passordene er ikke like."); await api.changePw(v.p); msg($("#pwm"), "Passordet er lagret.", "ok"); e.target.reset(); } catch (err) { msg($("#pwm"), err.message); } };
   $("#out").onclick = async () => { await api.logout(); me = null; location.hash = "#/login"; route(true); };
 }
@@ -671,6 +753,7 @@ async function pageCoach(main) {
   <h2>Kroppssjekk</h2><div class="card list">${bcToday.map(bcRow).join("") || `<p class="mute" style="margin:0">Alle står på «Klar» i dag.</p>`}
     ${bcWeek.length > bcToday.length ? `<details style="margin-top:8px"><summary class="small">Siste 7 dager (${bcWeek.length})</summary><div>${bcWeek.map(bcRow).join("")}</div></details>` : ""}
     <p class="small mute" style="margin:8px 0 0">Samme spiller flere dager på rad, eller sammen med et vekstflagg: ta en prat og juster belastningen.</p></div>
+  <div id="pushBox"></div>
   <h2>Vekstsoner</h2><div class="card"><div class="row" style="gap:6px;flex-wrap:wrap">${zonePill("g")} ${count("g")} ${zonePill("y")} ${count("y")} ${zonePill("r")} ${count("r")}</div>
     <details style="margin-top:10px"><summary>Tiltak fra skaderisikoplanen</summary><div>${["r", "y", "g"].map(z => `<p class="small">${zonePill(z)} ${TILTAK[z]}</p>`).join("")}<p class="small mute">Rød: over 2 cm siste måned. Gul: over 0,6 cm/mnd i snitt siste 3 mnd eller over 1 cm siste måned. Spilleren står i sona minst 3 mnd etter siste flagg. Vurder alltid smerter, funksjon og totalbelastning.</p></div></details></div>
   <h2>Spillere</h2><div class="card list">${players.map(p => { const g = G[p.id]; return `<a class="item" href="#/spiller/${p.id}" style="text-decoration:none;color:inherit">${avatar(p, urls, 40)}<div style="flex:1"><b>${esc(p.name)}</b><div class="small mute">${esc(p.position || "")} · ${profiles.filter(x => x.player_id === p.id && x.role === "forelder").length} foreldre · ${profiles.some(x => x.player_id === p.id && x.role === "spiller") ? "har konto" : "ingen konto"}</div></div>
@@ -686,6 +769,7 @@ async function pageCoach(main) {
   ${codes.length ? `<h2>Aktive koder</h2><div class="card list">${codes.map(c => `<div class="item small"><code>${esc(c.code)}</code><span style="flex:1">${c.kind === "passord" ? "Passord: " + esc(profiles.find(p => p.id === c.profile_id)?.name || "") : esc(c.role) + ": " + esc(c.name || pname(c.player_id))}</span><span class="mute">til ${new Date(c.expires_at).toLocaleDateString("nb-NO")}</span></div>`).join("")}</div>` : ""}`;
   let role = "spiller";
   const upd = () => { $("#rp").style.display = role === "trener" ? "none" : "block"; $("#rn").style.display = role === "spiller" ? "none" : "block"; };
+  pushCard($("#pushBox"));
   $$("#role button").forEach(b => b.onclick = () => { role = b.dataset.r; $$("#role button").forEach(x => x.classList.toggle("on", x === b)); upd(); });
   const share = (code, text) => `<div class="code">${esc(code)}</div><p class="small">Send dette:</p><textarea readonly style="min-height:110px">${esc(text)}</textarea>`;
   const url = location.href.split("#")[0];
@@ -801,8 +885,9 @@ async function route(force) {
     if (r !== path) history.replaceState(null, "", "#/" + r);
     const coachOnly = ["trener", "spiller"];
     if (coachOnly.includes(r) && !isCoach()) { location.hash = "#/hjem"; return; }
-    const pages = { begreper: pageConcepts, begrep: m => pageConcept(m, arg), opptreden: pageConduct, "slik-trener-vi": pageMethod, hjem: pageHome, uke: pageWeek, kalender: pageCalendar, mer: pageMore, spillmodell: pageModel, puls: pagePuls, egentrening: pageTraining, foreldre: pageParents, meg: pageMe, logg: m => pageLog(m, arg), trener: pageCoach, spiller: m => pagePlayer(m, arg), utvikling: m => pageDev(m, arg) };
-    const tab = { kalender: "uke", begreper: "spillmodell", begrep: "spillmodell", opptreden: "mer", "slik-trener-vi": "mer", spillmodell: "spillmodell", puls: "mer", egentrening: "mer", foreldre: "mer", logg: "meg", spiller: "trener", utvikling: isCoach() ? "trener" : "meg" }[r] || r;
+    if (!DEMO && !me.last_seen && r !== "velkommen") { let d = null; try { d = localStorage.getItem("introDone"); } catch (e) {} if (!d) { location.hash = "#/velkommen"; return; } }
+    const pages = { velkommen: m => pageIntro(m, arg), begreper: pageConcepts, begrep: m => pageConcept(m, arg), opptreden: pageConduct, "slik-trener-vi": pageMethod, hjem: pageHome, uke: pageWeek, kalender: pageCalendar, mer: pageMore, spillmodell: pageModel, puls: pagePuls, egentrening: pageTraining, foreldre: pageParents, meg: pageMe, logg: m => pageLog(m, arg), trener: pageCoach, spiller: m => pagePlayer(m, arg), utvikling: m => pageDev(m, arg) };
+    const tab = { velkommen: "mer", kalender: "uke", begreper: "spillmodell", begrep: "spillmodell", opptreden: "mer", "slik-trener-vi": "mer", spillmodell: "spillmodell", puls: "mer", egentrening: "mer", foreldre: "mer", logg: "meg", spiller: "trener", utvikling: isCoach() ? "trener" : "meg" }[r] || r;
     const main = shell(tab, `<p class="loading">Laster …</p>`);
     await (pages[r] || pageHome)(main);
     if (gen === routeGen) window.scrollTo(0, 0);
@@ -814,7 +899,7 @@ async function route(force) {
 
 api = DEMO ? demoApi() : supaApi();
 /* Automatisk oppdatering: laster appen på nytt når en ny versjon er lagt ut. */
-const APP_V = "20261221e";
+const APP_V = "20261221f";
 async function checkUpdate() {
   try {
     const t = await fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(r => r.text());
