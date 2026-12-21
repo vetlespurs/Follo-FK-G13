@@ -44,9 +44,16 @@ window.CONTENT = {
     intro: "Vi vil ha ballen mest mulig, for det er der vi utvikler oss mest. Når vi mister den, vil vi vinne den tilbake så fort som mulig.",
     shapes: {
       "4-3-1": { label: "Uten ball: 4-3-1", pos: [["K",50,92],["2",86,70],["3",64,76],["4",36,76],["5",14,70],["6",50,58],["8",70,44],["8",30,44],["9",50,24]] },
-      "2-3-3": { label: "Med ball: ca. 2-3-3", pos: [["K",50,92],["3",68,74],["4",32,74],["6",50,58],["8",72,44],["8",28,44],["2",90,24],["9",50,20],["5",10,24]] },
+      "2-3-3": { label: "Med ball: 2-3-3", pos: [["K",50,92],["3",68,74],["4",32,74],["6",50,58],["8",72,44],["8",28,44],["2",90,24],["9",50,20],["5",10,24]] },
     },
     roles: {"K": {"name": "Keeper – frimann", "tasks": ["Spill med føttene – du er den ekstra spilleren når vi spiller oss ut.", "Snakk høyt og styr laget foran deg.", "Stopp skudd og ta innlegg."], "fn": "Bygger"}, "3": {"name": "Stopper", "tasks": ["Spill oss ut: finn ledig spiller eller driv inn i rommet.", "Sikre bak når vi angriper – ingen baller bak oss.", "Vinn duellen og første ball."], "fn": "Bygger · Sikring"}, "4": {"name": "Stopper", "tasks": ["Spill oss ut: finn ledig spiller eller driv inn i rommet.", "Sikre bak når vi angriper – ingen baller bak oss.", "Vinn duellen og første ball."], "fn": "Bygger · Sikring"}, "2": {"name": "Kanteier", "tasks": ["Eier hele kanten – fra egen boks til deres.", "Med ball: høy og bred, true 1 mot 1 eller slå innlegg.", "Uten ball: hjem raskt og forsvar kanten."], "fn": "Bredde · Dybde"}, "5": {"name": "Kanteier", "tasks": ["Eier hele kanten – fra egen boks til deres.", "Med ball: høy og bred, true 1 mot 1 eller slå innlegg.", "Uten ball: hjem raskt og forsvar kanten."], "fn": "Bredde · Dybde"}, "6": {"name": "Sekser", "tasks": ["Alltid spillbar for stopperne og keeperen.", "Vend spillet eller spill fremover.", "Sikre midten når vi mister ballen."], "fn": "Binder · Sikring"}, "8": {"name": "Åtter", "tasks": ["Finn rommene mellom deres ledd og vend opp.", "Kom inn i boksen når vi angriper.", "Først i gjenvinningen når vi mister ballen."], "fn": "Binder · Mellomrom"}, "9": {"name": "Spiss", "tasks": ["Fall ned og knytt spillet sammen, eller true bakrommet.", "Vær i boksen når ballen kommer inn.", "Første pressledd – led presset der vi vil."], "fn": "Dybde · Mellomrom"}},
+    principles: { title: "Med ball: 2-3-3 som utgangspunkt – ikke fengsel", note: "Formasjonen er et utgangspunkt. Spillerne kan bytte plass og løse oppgaven på sin måte – så lenge de fem prinsippene er der.",
+      items: [
+        { h: "Ballen er vår", p: "Vi spiller oss ut bakfra, også under press. Keeperen er frimann." },
+        { h: "Fremover når vi kan", p: "Finn rommene mellom deres ledd og spill forbi dem. Ser vi ikke fremover, sirkulerer vi og prøver igjen." },
+        { h: "Bredde og dybde", p: "Kanteierne holder banen bred, spissen truer bakrom eller faller ned. Da åpner det seg i midten." },
+        { h: "True verdirommet", p: "Kom til assistsonen og legg ballen inn der målene scores – med flere spillere i boksen." },
+        { h: "Score eller gjenvinne", p: "Mister vi ballen, vinner vi den tilbake med en gang. Og to bak sikrer alltid." } ] },
     roleNote: "Trykk på en spiller for å se hva rollen gjør. Små ord under er funksjonen rollen har på vei mot 11er: bygger, binder, mellomrom, bredde, dybde og sikring.",
     intentions: [
       { id: "ut", name: "Spille oss ut", phase: "Med ball",
@@ -108,7 +115,7 @@ window.CONTENT = {
     { id: "P5", count: "Hvor mange ganger kom vi inn i boksen med ballen eller med et innlegg?", name: "Eksplosjon på siste tredjedel", weeks: [
       { w: 11, sub: "Når kan man drible?", focus: "Er du alene med keeper om du kommer forbi? Da går du.", words: ["eksplosjon", "godfeil"] },
       { w: 12, sub: "Påske", focus: "Fri. Løkkefotball hvis du har lyst.", words: [], off: true },
-      { w: 13, sub: "Skape overtall", focus: "Overtall, bevegelse og frihet foran ballen – og avslutning.", words: ["overlap", "boks"] } ] },
+      { w: 13, sub: "Skape overtall", focus: "Overtall, bevegelse og frihet foran ballen – og avslutning.", words: ["overlap", "boks", "verdirom"] } ] },
     { id: "P6", count: "Hvor mange ganger kom ballen mellom eller bak oss?", name: "Defensiv balanse", weeks: [
       { w: 14, sub: "Skyve i ledd og 1 mot 1", focus: "Flytt sammen, sikre 1F – og vinn 1 mot 1.", words: ["skyv", "f1", "sikre"] } ] },
     { id: "P7", name: "Dødballer", weeks: [
@@ -339,9 +346,15 @@ window.CONTENT = {
         { t: "Defensive shifting – basic 11v11", u: "https://www.youtube.com/watch?v=-MIewD-cW_I" },
         { t: "The basics of defending as a back four", u: "https://www.youtube.com/watch?v=Lm5bQcwFFHQ" },
       ] },
+    { id: "verdirom", word: "VERDIROMMET OG ASSISTSONEN", tag: "Siste tredjedel",
+      short: "Verdirommet (også kalt slottet) er området midt i boksen foran mål – der de fleste mål scores. Assistsonen er områdene inne i boksen ut mot dødlinja – der de beste siste pasningene slås fra.",
+      why: "Vi vil ha ballen inn i verdirommet med flere spillere der. Den letteste veien går ofte via assistsonen: kom deg til dødlinja og legg ballen tilbake langs bakken – da står forsvarerne med ryggen til.",
+      look: ["Har vi spillere i verdirommet når ballen kommer inn?", "Kom vi til assistsonen – og la tilbake i stedet for å skyte fra dårlig vinkel?", "Hvor mange ganger kom motstanderen inn i vårt verdirom?"],
+      ask: "Hvor står du når kanteieren vår har ballen i assistsonen?",
+      videos: [] },
     { id: "prestasjon", word: "PRESTASJON OG UTVIKLING", tag: "Holdning",
       short: "Vi er ikke resultatorientert, men prestasjons- og utviklingsorientert. Vi måler oss på hvordan vi spiller og hva vi lærer – ikke bare på tavla.",
-      why: "Resultatet er et resultat av god prestasjon og god utvikling over lengre tid. Derfor kommer resultatet i annen rekke – prestasjonen og utviklingen først. Resultatet kan vi ikke styre alene, men prestasjonen og utviklingen kan vi.",
+      why: "Resultatet er et resultat av god prestasjon og god utvikling over lengre tid. Derfor kommer resultatet i annen rekke – prestasjonen og utviklingen først. Resultatet kan vi ikke styre alene, men prestasjonen og utviklingen kan vi. Vi samler på prosess og demper resultatstøyen. Kamper og treningskamper er prestasjonsrettet: vi vil vinne, men vi måler oss på hvordan vi spiller.",
       look: ["Spilte vi slik vi har trent – uansett resultat?", "Hva ble vi bedre på i dag?", "Snakker vi mest om resultatet eller om hvordan vi spilte?"],
       ask: "Hva var du fornøyd med i din egen prestasjon i dag – uansett resultat?",
       videos: [] },
@@ -353,7 +366,7 @@ window.CONTENT = {
       videos: [] },
     { id: "etterkamp", word: "LÆR – SLIPP – VIDERE", tag: "Holdning",
       short: "Etter kampen finner du én konkret ting du kan lære. Så er du ferdig med den kampen – og klar for neste oppgave.",
-      why: "En dårlig kamp skal ikke definere deg. Vi lærer noe konkret, er snille med oss selv, og ser fremover. Selvaksept er noe man kan trene på.",
+      why: "En dårlig kamp kan gi et mentalt sår. Derfor korrigerer vi konkret – men vi lar aldri én prestasjon definere spilleren. Vi lærer noe konkret, er snille med oss selv, og ser fremover. Selvaksept er noe man kan trene på.",
       look: ["Kan du si én ting du lærte i dag?", "Snakker du om deg selv slik du ville snakket til en lagkamerat?", "Er du klar for neste økt?"],
       ask: "Hva er den ene tingen du tar med deg fra kampen?",
       videos: [] },
