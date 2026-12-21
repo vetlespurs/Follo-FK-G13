@@ -200,3 +200,5 @@ details.thread > div{padding:0}
 .entry{border-left:3px solid var(--sky);padding:6px 0 6px 10px;margin:10px 0 0}
 .entry.coach{border-left-color:var(--pink)}
 .linkbtn{background:none;border:0;padding:0;color:var(--mute);font-size:12px;text-decoration:underline;cursor:pointer}
+
+.pitch .p.sel{outline:3px solid var(--yellow);outline-offset:2px}
