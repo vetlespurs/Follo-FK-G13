@@ -119,6 +119,8 @@ function supaApi() {
     comments: async pid => ok(await sb.from("followup_comments").select("*").eq("player_id", pid).order("created_at")),
     addComment: async c => ok(await sb.from("followup_comments").insert(c)),
     deleteComment: async id => ok(await sb.from("followup_comments").delete().eq("id", id)),
+    bodyChecks: async (from, pid) => { let q = sb.from("body_check").select("*").gte("day", from).order("day", { ascending: false }); if (pid) q = q.eq("player_id", pid); return ok(await q); },
+    setBodyCheck: async (pid, status) => ok(await sb.from("body_check").upsert({ player_id: pid, day: today(), status, updated_at: new Date().toISOString() }, { onConflict: "player_id,day" })),
     makeCode: async (kind, role, name, player, profile) => ok(await sb.rpc("make_code", { p_kind: kind, p_role: role, p_name: name, p_player: player, p_profile: profile })),
     codes: async () => ok(await sb.from("invite_codes").select("*").is("used_at", null).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false })),
   };
@@ -217,6 +219,8 @@ function demoApi() {
       const pl = db.players.find(p => p.id === h.player_id); if (!pl.consent) throw new Error("Mangler samtykke fra foresatte.");
       db.heights = db.heights.filter(x => !(x.player_id === h.player_id && x.measured_on === h.measured_on)); db.heights.push({ id: uid(), ...h });
     },
+    bodyChecks: (from, pid) => delay((db.body = db.body || [{ player_id: "p3", day: today(), status: "redusert" }, { player_id: "p6", day: today(), status: "tilpasset" }]).filter(b => b.day >= from && (!pid || b.player_id === pid))),
+    async setBodyCheck(pid, status) { db.body = (db.body || []).filter(b => !(b.player_id === pid && b.day === today())); db.body.push({ player_id: pid, day: today(), status }); },
     async makeCode(kind, role, name, player, profile) { const k = Math.random().toString(16).slice(2, 12).toUpperCase().padEnd(10, "0"); db.codes.unshift({ code: k, kind, role, name, player_id: player, profile_id: profile, expires_at: new Date(Date.now() + 14 * 864e5).toISOString() }); return k; },
     codes: () => delay(db.codes),
   };
@@ -284,13 +288,15 @@ async function pageHome(main) {
   <a href="#/puls" style="text-decoration:none"><div class="puls">${C.puls.map(x => `<div><b>${x.l}</b><span>${x.w}</span></div>`).join("")}</div></a>
   <p class="small mute" style="margin-top:6px">«${esc(C.motto)}»</p>
   ${spondCard()}
-  ${(() => { const cs = C.concepts.filter(c => c.videos.length); const c = cs[week(today()) % cs.length]; return `<a href="#/begrep/${c.id}" style="text-decoration:none"><div class="card hero"><p class="kicker">Ukens begrep</p><h2 style="margin:0 0 4px">${esc(c.word)}</h2><p style="margin:0">${esc(c.short)}</p><p class="small" style="margin:8px 0 0">Se videoeksempler ›</p></div></a>`; })()}
+  <div id="body"></div>
+  ${(() => { const nw = planNow(); const wk = (nw?.x?.words || []).filter(isOpen); const cs = C.concepts.filter(c => isOpen(c.id) && c.videos.length); const c = wk.length ? C.concepts.find(x => x.id === wk[0]) : cs[week(today()) % cs.length]; return `<a href="#/begrep/${c.id}" style="text-decoration:none"><div class="card hero"><p class="kicker">Ukens begrep</p><h2 style="margin:0 0 4px">${esc(c.word)}</h2><p style="margin:0">${esc(c.short)}</p><p class="small" style="margin:8px 0 0">Se videoeksempler ›</p></div></a>`; })()}
   <details><summary>Slik bruker du appen</summary><div>${C.howTo.map(([h, t]) => `<p><b>${h}:</b> ${t}</p>`).join("")}<p class="small mute">Tips: legg appen på hjemskjermen (Del → Legg til på Hjem-skjerm).</p></div></details>
   ${isCoach() ? `<details id="newpost"><summary>+ Del noe nytt med laget</summary><div><form id="pf">
     <label>Overskrift</label><input name="title" required><label>Lenke (YouTube, artikkel …)</label><input name="url" type="url" placeholder="https://">
     <label>Tekst</label><textarea name="body"></textarea><label>Spørsmål til spillerne</label><input name="question" placeholder="Hva hadde du gjort …?">
     <div class="hint">Del lenker til andres videoer – ikke last opp videofilene selv.</div><div id="pm"></div><button class="btn full">DEL</button></form></div></details>` : ""}
   <div id="feed">${posts.map(p => postCard(p)).join("") || `<p class="mute">Ingen innlegg ennå.</p>`}</div>`;
+  if (!isCoach()) bodyCard($("#body"));
   if (isCoach()) {
     $("#pf").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { await api.addPost({ ...v, created_by: DEMO ? null : me.id }); route(true); } catch (err) { msg($("#pm"), err.message); } };
     $$("[data-delpost]").forEach(b => b.onclick = async () => { if (ask("Slette innlegget?")) { await api.deletePost(b.dataset.delpost); route(true); } });
@@ -335,10 +341,38 @@ function sessionItem(s) {
     <div class="small mute">${hm(s.start_time)}–${hm(s.end_time)} · ${esc(s.place || "")}${s.theme ? " · " + esc(s.theme) : ""}</div></div></div>`;
 }
 
+/* ---------- Opplåsing: bare det vi jobber med nå (eller har jobbet med) er åpent ---------- */
+const ALWAYS_OPEN = ["aksjon", "oppfatte", "valg", "utforelse"];
+const curWeek = () => Math.max(1, Math.floor((parse(today()) - parse(C.planStart)) / 6048e5) + 1);
+function openWeek(id) {
+  const c = C.concepts.find(x => x.id === id);
+  if (!c || ALWAYS_OPEN.includes(id) || c.tag === "Holdning") return 0;
+  const ws = C.plan.flatMap(p => (p.weeks || []).filter(x => (x.words || []).includes(id)).map(x => x.w));
+  return ws.length ? Math.min(...ws) : 16;
+}
+const isOpen = id => isCoach() || openWeek(id) <= curWeek();
+const lockTag = id => `<span class="lock">🔒 Åpnes uke ${openWeek(id)}</span>`;
+
+/* ---------- Kroppssjekk ---------- */
+const BODY = {
+  klar: { t: "Klar for full økt", d: "Kroppen kjennes bra.", c: "" },
+  redusert: { t: "Ønsker redusert belastning", d: "Stølhet eller tung kropp etter mye trening og kamp.", c: "y" },
+  tilpasset: { t: "Trenger tilpasset økt", d: "Smerte eller plage som påvirker bevegelsen. Snakk med treneren.", c: "r" },
+};
+async function bodyCard(el) {
+  if (!me.player_id) { el.innerHTML = ""; return; }
+  const rows = await api.bodyChecks(today(), me.player_id);
+  const cur = rows[0]?.status || "klar";
+  el.innerHTML = `<div class="card"><p class="kicker">Kroppssjekk i dag</p><h3 style="margin:2px 0 4px">${me.role === "spiller" ? "Hvordan er kroppen?" : "Hvordan er kroppen til barnet ditt?"}</h3>
+    <p class="small mute" style="margin:0 0 8px">Står på «Klar» hvis du ikke endrer. Treneren ser svaret og tilpasser økta.</p>
+    <div class="bodysel">${Object.entries(BODY).map(([k, v]) => `<button type="button" data-b="${k}" class="${k === cur ? "on " + v.c : ""}"><b>${v.t}</b><span>${v.d}</span></button>`).join("")}</div><div id="bcm"></div></div>`;
+  $$(".bodysel button", el).forEach(b => b.onclick = async () => { try { await api.setBodyCheck(me.player_id, b.dataset.b); bodyCard(el); } catch (e) { msg($("#bcm", el), e.message); } });
+}
+
 /* ---------- Periodeplan (uke for uke) ---------- */
 const wkStart = w => addDays(C.planStart, (w - 1) * 7);
 const pFrom = p => p.weeks ? p.weeks[0].w : p.from, pTo = p => p.weeks ? p.weeks[p.weeks.length - 1].w : p.to;
-const wordChips = ids => (ids || []).length ? `<div class="chips" style="gap:6px;margin-top:6px">${ids.map(id => { const c = C.concepts.find(x => x.id === id); return c ? `<a class="chip sm" href="#/begrep/${id}">${esc(c.word)}</a>` : ""; }).join("")}</div>` : "";
+const wordChips = ids => (ids || []).length ? `<div class="chips" style="gap:6px;margin-top:6px">${ids.map(id => { const c = C.concepts.find(x => x.id === id); return c ? (isOpen(id) ? `<a class="chip sm" href="#/begrep/${id}">${esc(c.word)}</a>` : `<span class="chip sm locked">🔒 ${esc(c.word)}</span>`) : ""; }).join("")}</div>` : "";
 function planNow(d = today()) {
   for (const p of C.plan) {
     if (d < wkStart(pFrom(p)) || d > addDays(wkStart(pTo(p)), 6)) continue;
@@ -358,7 +392,8 @@ function planCard(n) {
 function planList(n) {
   return C.plan.map(p => {
     const open = n && n.p === p;
-    const rows = p.weeks ? p.weeks.map(x => `<div class="wrow ${n && n.x === x ? "now" : ""} ${x.off ? "off" : ""}"><div class="wk">Uke ${x.w}<small>${dShort(wkStart(x.w))}</small></div><div style="flex:1"><b>${esc(x.sub)}</b><div class="small mute">${esc(x.focus)}</div>${wordChips(x.words)}</div></div>`).join("")
+    const lk = x => !isCoach() && x.w > curWeek();
+    const rows = p.weeks ? p.weeks.map(x => `<div class="wrow ${n && n.x === x ? "now" : ""} ${x.off ? "off" : ""} ${lk(x) ? "locked" : ""}"><div class="wk">Uke ${x.w}<small>${dShort(wkStart(x.w))}</small></div><div style="flex:1"><b>${lk(x) ? "🔒 " : ""}${esc(x.sub)}</b>${lk(x) ? `<div class="small mute">Åpnes uke ${x.w}.</div>` : `<div class="small mute">${esc(x.focus)}</div>${wordChips(x.words)}`}</div></div>`).join("")
       : `<p class="small mute" style="margin:0">${esc(p.text)}</p>`;
     const cnt = p.count ? `<p class="small" style="margin:8px 0 0"><b>Dette teller vi i kamp:</b> ${esc(p.count)}</p>` : "";
     return `<details ${open ? "open" : ""}><summary>${esc(p.name)} <span class="small mute" style="font-weight:400">· uke ${pFrom(p)}${pTo(p) !== pFrom(p) ? "–" + pTo(p) : ""}</span></summary><div>${rows}${cnt}</div></details>`;
@@ -427,10 +462,11 @@ function pageModel(main) {
   <div class="seg" id="shape">${Object.entries(M.shapes).map(([k, v], i) => `<button class="${i ? "" : "on"}" data-s="${k}">${v.label}</button>`).join("")}</div>
   <div class="pitch" id="pitch" style="margin-top:10px"><div class="half"></div><div class="box"></div>${M.shapes["4-3-1"].pos.map((p, i) => `<div class="p ${p[0] === "K" ? "k" : ""}" data-i="${i}" style="left:${p[1]}%;top:${p[2]}%">${p[0]}</div>`).join("")}</div>
   <p class="small mute" style="text-align:center;margin-top:6px">${esc(M.roleNote)}</p><div id="role"></div>
+  <h2>Våre fem prinsipper</h2><div class="card principles"><p class="kicker">${esc(M.principles.title)}</p><ol>${M.principles.items.map(x => `<li><b>${esc(x.h)}</b><span>${esc(x.p)}</span></li>`).join("")}</ol><p class="small mute" style="margin:6px 0 0">${esc(M.principles.note)}</p></div>
   <h2>Lagsintensjoner</h2>${M.intentions.map(i => `<details><summary>${esc(i.name)} <span class="pill ${i.phase === "Uten ball" ? "y" : ""}" style="margin-left:6px">${i.phase}</span></summary><div><p>${esc(i.text)}</p><ul class="clean">${i.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${(i.videos || []).length ? `<div class="vgrid" style="margin-top:10px">${i.videos.map(videoCard).join("")}</div>` : ""}</div></details>`).join("")}
   <h2>Balanse</h2><div class="card">${esc(M.balance)}</div>
   <h2>Gode og dårlige feil</h2><div class="grid2"><div class="card" style="background:var(--green-l)"><h3 style="color:var(--green)">God feil</h3><ul class="clean small">${M.errors.good.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div><div class="card" style="background:var(--red-l)"><h3 style="color:var(--red)">Dårlig feil</h3><ul class="clean small">${M.errors.bad.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
-  <h2>Vårt fotballspråk</h2><div class="chips">${C.concepts.map(c => `<a class="chip" href="#/begrep/${c.id}">${esc(c.word)}</a>`).join("")}</div>
+  <h2>Vårt fotballspråk</h2><div class="chips">${C.concepts.map(c => isOpen(c.id) ? `<a class="chip" href="#/begrep/${c.id}">${esc(c.word)}</a>` : `<span class="chip locked">🔒 ${esc(c.word)}</span>`).join("")}</div>
   <h2>Slik scanner du</h2><div class="card"><ol style="margin:0;padding-left:18px">${M.scan.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>`;
   $$("#shape button").forEach(b => b.onclick = () => { $$("#shape button").forEach(x => x.classList.toggle("on", x === b)); const pos = M.shapes[b.dataset.s].pos; $$("#pitch .p").forEach((el, i) => { el.style.left = pos[i][1] + "%"; el.style.top = pos[i][2] + "%"; el.textContent = pos[i][0]; }); });
   $$("#pitch .p").forEach(el => { el.style.cursor = "pointer"; el.onclick = () => { const r = M.roles[el.textContent]; if (!r) return; $$("#pitch .p").forEach(x => x.classList.toggle("sel", x === el)); $("#role").innerHTML = `<div class="card"><p class="kicker">${esc(el.textContent)} · ${esc(r.fn)}</p><h3 style="margin:2px 0 6px">${esc(r.name)}</h3><ul class="clean">${r.tasks.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`; }; });
@@ -458,11 +494,12 @@ function videoCard(v) {
 }
 function pageConcepts(main) {
   const groups = ["Grunnbegreper", "Med ball", "Siste tredjedel", "Uten ball", "Holdning"];
-  main.innerHTML = `<a href="#/mer">‹ Mer</a><h1 style="margin-top:8px">Vårt fotballspråk</h1><p class="mute">Ordene vi bruker på trening og kamp. Trykk på et ord for forklaring og videoeksempler fra proffene.</p>
-  ${groups.map(g => `<h2>${g}</h2><div class="cgrid">${C.concepts.filter(c => c.tag === g).map(c => `<a class="ccard" href="#/begrep/${c.id}"><b>${esc(c.word)}</b><span>${esc(c.short)}</span>${c.videos.length ? `<em>▶ ${c.videos.length} video${c.videos.length > 1 ? "er" : ""}</em>` : ""}</a>`).join("")}</div>`).join("")}`;
+  main.innerHTML = `<a href="#/mer">‹ Mer</a><h1 style="margin-top:8px">Vårt fotballspråk</h1><p class="mute">Ordene vi bruker på trening og kamp. Trykk på et ord for forklaring og videoeksempler fra proffene. Ord med lås åpner seg når vi kommer til det temaet.</p>
+  ${groups.map(g => `<h2>${g}</h2><div class="cgrid">${C.concepts.filter(c => c.tag === g).map(c => isOpen(c.id) ? `<a class="ccard" href="#/begrep/${c.id}"><b>${esc(c.word)}</b><span>${esc(c.short)}</span>${c.videos.length ? `<em>▶ ${c.videos.length} video${c.videos.length > 1 ? "er" : ""}</em>` : ""}${isCoach() && openWeek(c.id) > curWeek() ? lockTag(c.id).replace("Åpnes", "Spillerne: åpnes") : ""}</a>` : `<div class="ccard locked"><b>${esc(c.word)}</b>${lockTag(c.id)}</div>`).join("")}</div>`).join("")}`;
 }
 function pageConcept(main, id) {
   const c = C.concepts.find(x => x.id === id); if (!c) { location.hash = "#/begreper"; return; }
+  if (!isOpen(id)) { main.innerHTML = `<a href="#/begreper">‹ Vårt fotballspråk</a><h1 style="margin-top:10px">🔒 ${esc(c.word)}</h1><div class="card"><p style="margin:0">Dette ordet åpner seg i uke ${openWeek(id)}, når vi begynner å jobbe med det. Til da: konsentrer deg om ukas tema.</p></div>`; return; }
   main.innerHTML = `<a href="#/begreper">‹ Vårt fotballspråk</a><p class="kicker" style="margin-top:10px">${esc(c.tag)}</p><h1>${esc(c.word)}</h1>
   <div class="card"><p style="font-size:17px;margin:0"><b>${esc(c.short)}</b></p></div>
   <div class="card"><h3>Hvorfor?</h3><p style="margin:0">${esc(c.why)}</p></div>
@@ -561,13 +598,19 @@ async function pageCoach(main) {
   const pname = id => players.find(p => p.id === id)?.name || "?";
   const sdate = id => { const s = ss.find(x => x.id === id); return s ? dShort(s.date) : ""; };
   const count = z => players.filter(p => p.consent && G[p.id].zone === z).length;
+  const bc = await api.bodyChecks(addDays(today(), -6)).catch(() => []);
+  const bcToday = bc.filter(b => b.day === today() && b.status !== "klar"), bcWeek = bc.filter(b => b.status !== "klar");
+  const bcRow = b => `<div class="item"><span class="pill ${BODY[b.status].c}">${b.status === "redusert" ? "Redusert" : "Tilpasset"}</span><div style="flex:1"><a href="#/spiller/${b.player_id}"><b>${esc(pname(b.player_id))}</b></a> <span class="small mute">${dShort(b.day)}</span><div class="small">${BODY[b.status].t}</div></div></div>`;
   main.innerHTML = `<p class="kicker">Bare for trenere</p><h1>Trener</h1>
+  <h2>Kroppssjekk</h2><div class="card list">${bcToday.map(bcRow).join("") || `<p class="mute" style="margin:0">Alle står på «Klar» i dag.</p>`}
+    ${bcWeek.length > bcToday.length ? `<details style="margin-top:8px"><summary class="small">Siste 7 dager (${bcWeek.length})</summary><div>${bcWeek.map(bcRow).join("")}</div></details>` : ""}
+    <p class="small mute" style="margin:8px 0 0">Samme spiller flere dager på rad, eller sammen med et vekstflagg: ta en prat og juster belastningen.</p></div>
   <h2>Følg opp</h2><div class="card list">${alerts.map(l => `<div class="item"><span class="pill ${l.pain === "mye" ? "r" : l.pain === "litt" ? "y" : ""}">${l.pain === "nei" ? "Prat" : "Vondt: " + l.pain}</span><div style="flex:1"><a href="#/spiller/${l.player_id}"><b>${esc(pname(l.player_id))}</b></a> <span class="small mute">${sdate(l.session_id)}</span><div class="small">${esc(l.pain_where || "")}${l.wants_talk ? " · <b>vil prate med treneren</b>" : ""}</div></div></div>`).join("") || `<p class="mute">Ingen smerter eller ønsker om prat de siste 14 dagene.</p>`}</div>
   <h2>Vekstsoner</h2><div class="card"><div class="row" style="gap:6px;flex-wrap:wrap">${zonePill("g")} ${count("g")} ${zonePill("y")} ${count("y")} ${zonePill("r")} ${count("r")}</div>
     <details style="margin-top:10px"><summary>Tiltak fra skaderisikoplanen</summary><div>${["r", "y", "g"].map(z => `<p class="small">${zonePill(z)} ${TILTAK[z]}</p>`).join("")}<p class="small mute">Rød: over 2 cm siste måned. Gul: over 0,6 cm/mnd i snitt siste 3 mnd eller over 1 cm siste måned. Spilleren står i sona minst 3 mnd etter siste flagg. Vurder alltid smerter, funksjon og totalbelastning.</p></div></details></div>
   <h2>Spillere</h2><div class="card list">${players.map(p => { const g = G[p.id]; return `<a class="item" href="#/spiller/${p.id}" style="text-decoration:none;color:inherit"><div style="flex:1"><b>${esc(p.name)}</b><div class="small mute">${esc(p.position || "")} · ${profiles.filter(x => x.player_id === p.id && x.role === "forelder").length} foreldre · ${profiles.some(x => x.player_id === p.id && x.role === "spiller") ? "har konto" : "ingen konto"}</div></div>
     ${p.consent ? zonePill(g.zone) + (g.stale ? ' <span class="pill x">Mangler måling</span>' : "") : '<span class="pill x">Uten samtykke</span>'}</a>`; }).join("") || `<p class="mute">Legg til spillerne først.</p>`}</div>
-  <details><summary>+ Legg til spiller</summary><div><form id="np"><label>Navn</label><input name="name" required><label>Posisjon</label><select name="position">${["Keeper", "Stopper", "Back", "Sekser", "Åtter", "Spiss"].map(x => `<option>${x}</option>`).join("")}</select>
+  <details><summary>+ Legg til spiller</summary><div><form id="np"><label>Navn</label><input name="name" required><label>Posisjon</label><select name="position">${["Keeper", "Stopper", "Kanteier", "Sekser", "Åtter", "Spiss"].map(x => `<option>${x}</option>`).join("")}</select>
     <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="consent" style="width:auto"> Foresatte har gitt samtykke til høyde og logg</label><div id="npm"></div><button class="btn full">LEGG TIL</button></form></div></details>
   <h2>Ny konto</h2><div class="card"><p class="small mute">Lag en kode og send den til personen. Koden gjelder i 14 dager.</p>
     <div class="seg" id="role">${["spiller", "forelder", "trener"].map((r, i) => `<button type="button" data-r="${r}" class="${i ? "" : "on"}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("")}</div>
