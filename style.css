@@ -246,3 +246,20 @@ details.prin .num{flex:none;width:26px;height:26px;border-radius:50%;background:
 .intro .btn{flex:1}
 .steps{margin:6px 0 0;padding-left:20px}
 .steps li{margin:0 0 6px}
+
+/* Oppmøte (22.12) */
+.att{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}
+.att-on{font-weight:700;color:#1E8E4E}
+.card.hero .att-on{color:#9BF0BF}
+.att-off{font-weight:700;color:#C2185B}
+.card.hero .att-off{color:#FFB3D9}
+.card.hero .att .btn.ghost{background:#fff;color:var(--navy)}
+.attc{margin-top:8px}
+.attc summary{cursor:pointer;font-size:14px}
+.attc > div{padding:6px 0 0}
+label.chip{cursor:pointer}
+label.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+details.attc{border:0;background:transparent;margin:8px 0 0}
+details.attc summary{padding:6px 0;font:600 14px "Poppins",sans-serif}
+details.attc > div{padding:0 0 4px}
+.card.hero details.attc summary{color:#fff}
