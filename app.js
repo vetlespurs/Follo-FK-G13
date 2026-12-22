@@ -120,6 +120,9 @@ function supaApi() {
     deleteFollowup: async id => ok(await sb.from("followup").delete().eq("id", id)),
     comments: async pid => ok(await sb.from("followup_comments").select("*").eq("player_id", pid).order("created_at")),
     addComment: async c => { const r = ok(await sb.from("followup_comments").insert(c).select().single()); notify("comment", r.id); return r; },
+    attendance: async ids => ids.length ? ok(await sb.from("attendance").select("*").in("session_id", ids)) : [],
+    async setAbsence(sid, pid, reason, note) { const r = ok(await sb.from("attendance").upsert({ session_id: sid, player_id: pid, status: "nei", reason, note: note || null, updated_at: new Date().toISOString() }, { onConflict: "session_id,player_id" }).select().single()); notify("absence", r.id); return r; },
+    clearAbsence: async (sid, pid) => ok(await sb.from("attendance").delete().eq("session_id", sid).eq("player_id", pid)),
     testPush: async () => { const { data, error } = await sb.functions.invoke("notify", { body: { type: "test" } }); if (error) throw new Error(error.message); return data; },
     saveSub: async (sub, ua) => { const j = sub.toJSON(); ok(await sb.from("push_subs").upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: ua }, { onConflict: "endpoint" })); },
     deleteSub: async endpoint => ok(await sb.from("push_subs").delete().eq("endpoint", endpoint)),
@@ -213,6 +216,9 @@ function demoApi() {
     profiles: () => delay(db.profiles),
     periods: () => delay(db.periods),
     sessions: (from, to) => delay(db.sessions.filter(s => vis(s) && (!from || s.date >= from) && (!to || s.date <= to)).sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time))),
+    attendance: async ids => (db.att = db.att || []).filter(a => ids.includes(a.session_id)),
+    async setAbsence(sid, pid, reason, note) { db.att = (db.att || []).filter(a => !(a.session_id === sid && a.player_id === pid)); db.att.push({ id: uid(), session_id: sid, player_id: pid, status: "nei", reason, note, updated_at: new Date().toISOString() }); },
+    async clearAbsence(sid, pid) { db.att = (db.att || []).filter(a => !(a.session_id === sid && a.player_id === pid)); },
     saveSub: async () => {}, deleteSub: async () => {}, testPush: async () => ({ sent: 0 }),
     async addSession(s, ids) { db.sessions.push({ id: uid(), cancelled: false, ...s, players: s.for_all ? [] : ids }); },
     async updateSession(id, p) { Object.assign(db.sessions.find(x => x.id === id), p); },
@@ -317,7 +323,7 @@ async function pageHome(main) {
   <a href="#/puls" style="text-decoration:none"><div class="puls">${C.puls.map(x => `<div><b>${x.l}</b><span>${x.w}</span></div>`).join("")}</div></a>
   <p class="small mute" style="margin-top:6px">«${esc(C.motto)}»</p>
   <div id="since"></div>
-  ${spondCard()}
+  <div id="nextAtt"></div>
   <div id="body"></div>
   ${(() => { const nw = planNow(); const wk = (nw?.x?.words || []).filter(isOpen); const cs = C.concepts.filter(c => isOpen(c.id) && c.videos.length); const c = wk.length ? C.concepts.find(x => x.id === wk[0]) : cs[week(today()) % cs.length]; return `<a href="#/begrep/${c.id}" style="text-decoration:none"><div class="card hero"><p class="kicker">Ukens begrep</p><h2 style="margin:0 0 4px">${esc(c.word)}</h2><p style="margin:0">${esc(c.short)}</p><p class="small" style="margin:8px 0 0">Se videoeksempler ›</p></div></a>`; })()}
   <a href="#/velkommen" style="text-decoration:none;color:inherit"><div class="card row between"><div><h3 style="margin:0">Slik bruker du appen</h3><div class="small mute">Hjemskjerm, varsler og hvor du finner ting.</div></div><b>›</b></div></a>
@@ -327,6 +333,7 @@ async function pageHome(main) {
     <div class="hint">Del lenker til andres videoer – ikke last opp videofilene selv.</div><div id="pm"></div><button class="btn full">DEL</button></form></div></details>` : ""}
   <div id="feed">${posts.map(p => postCard(p)).join("") || `<p class="mute">Ingen innlegg ennå.</p>`}</div>`;
   sinceCard($("#since"));
+  nextCard($("#nextAtt"));
   if (!isCoach()) bodyCard($("#body"));
   if (isCoach()) {
     $("#pf").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { await api.addPost({ ...v, created_by: DEMO ? null : me.id }); route(true); } catch (err) { msg($("#pm"), err.message); } };
@@ -393,10 +400,10 @@ async function pushCard(el, compact) {
 function introSteps() {
   const coach = isCoach(), parent = me.role === "forelder";
   return [
-    { h: `Velkommen, ${esc(me.name.split(" ")[0])}!`, b: `<p>Dette er lagappen til Follo G13. Her samler trenerne alt ${parent ? "du og barnet ditt" : "du"} trenger: beskjeder, ukas tema, spillmodellen og ${parent ? "utviklingen til barnet" : coach ? "oppfølgingen av hver spiller" : "din egen utvikling"}.</p><p><b>Oppmøte svarer du fortsatt på i Spond.</b> Alt annet finner du her.</p><p class="small mute">Det tar to minutter å komme i gang. Trykk «Neste».</p>` },
+    { h: `Velkommen, ${esc(me.name.split(" ")[0])}!`, b: `<p>Dette er lagappen til Follo G13. Her samler trenerne alt ${parent ? "du og barnet ditt" : "du"} trenger: beskjeder, ukas tema, spillmodellen og ${parent ? "utviklingen til barnet" : coach ? "oppfølgingen av hver spiller" : "din egen utvikling"}.</p><p><b>Oppmøte:</b> ${coach ? "alle spillere står som påmeldt. Du ser hvem som har meldt seg av, og hvorfor." : `${parent ? "barnet ditt står" : "du står"} alltid som påmeldt til trening og kamp. Kan ${parent ? "han" : "du"} ikke komme, melder du av i appen og skriver hvorfor. Kvelden før får du en påminnelse.`}</p><p class="small mute">Det tar to minutter å komme i gang. Trykk «Neste».</p>` },
     { h: "1. Legg appen på hjemskjermen", b: isStandalone() ? `<div class="msg ok">Du har allerede åpnet appen fra hjemskjermen ✓</div>` : `<p>Da åpner den seg som en vanlig app, og du kan få varsler.</p>${HOME_HOWTO()}` },
-    { h: "2. Slå på varsler", b: `<p><b>Dette er det viktigste steget.</b> Med varsler får du beskjed med en gang når:</p><ul class="clean"><li>📣 trenerne legger ut en beskjed eller et spørsmål</li><li>💬 noen kommenterer ${parent ? "målene til barnet ditt" : coach ? "et mål eller et innslag" : "målene dine"}</li><li>▶ det kommer et videoklipp eller en kamp ${coach ? "på en spiller" : "til deg"}</li><li>📅 en økt får en beskjed, for eksempel «ta med innesko»</li></ul><div id="introPush"></div><p class="small mute">Du kan slå varsler av og på senere under ${coach ? "Trener" : "Min side"}. Slå på på hver enhet du bruker.</p>`, push: true },
-    { h: "3. Slik finner du fram", b: `<div class="list"><div class="item"><b style="width:112px;flex:none">⌂ Hjem</b><span class="small">Siden sist, beskjeder${coach ? "" : " og kroppssjekken"}.</span></div><div class="item"><b style="width:112px;flex:none">◷ Uka</b><span class="small">Neste økt, ukas tema og kalenderen.</span></div><div class="item"><b style="width:112px;flex:none">◈ Spillmodell</b><span class="small">Hvordan vi spiller, rollene og fotballspråket vårt. Ord med lås åpner seg når vi kommer dit.</span></div><div class="item"><b style="width:112px;flex:none">${coach ? "✎ Trener" : "☺ Min side"}</b><span class="small">${coach ? "Kroppssjekk, spillere, bilder, høyde og koder." : parent ? "Utviklingen til barnet: mål, video, kamper og dialog med trenerne." : "Din utvikling: mål, video, kamper og dialog med trenerne."}</span></div><div class="item"><b style="width:112px;flex:none">☰ Mer</b><span class="small">PULS, slik vi opptrer og lærer, egentrening${coach ? "" : " og info til foreldre"}.</span></div></div>` },
+    { h: "2. Slå på varsler", b: `<p><b>Dette er det viktigste steget.</b> Med varsler får du beskjed med en gang når:</p><ul class="clean"><li>📣 trenerne legger ut en beskjed eller et spørsmål</li><li>💬 noen kommenterer ${parent ? "målene til barnet ditt" : coach ? "et mål eller et innslag" : "målene dine"}</li><li>▶ det kommer et videoklipp eller en kamp ${coach ? "på en spiller" : "til deg"}</li><li>📅 en økt får en beskjed, for eksempel «ta med innesko»</li><li>⏰ kvelden før hver økt, som påminnelse om å melde av hvis ${parent ? "han" : coach ? "noen" : "du"} ikke kan komme</li></ul><div id="introPush"></div><p class="small mute">Du kan slå varsler av og på senere under ${coach ? "Trener" : "Min side"}. Slå på på hver enhet du bruker.</p>`, push: true },
+    { h: "3. Slik finner du fram", b: `<div class="list"><div class="item"><b style="width:112px;flex:none">⌂ Hjem</b><span class="small">Siden sist, beskjeder${coach ? "" : " og kroppssjekken"}.</span></div><div class="item"><b style="width:112px;flex:none">◷ Uka</b><span class="small">Neste økt, ukas tema og kalenderen. ${coach ? "Her ser du hvem som kommer." : "Her melder du av."}</span></div><div class="item"><b style="width:112px;flex:none">◈ Spillmodell</b><span class="small">Hvordan vi spiller, rollene og fotballspråket vårt. Ord med lås åpner seg når vi kommer dit.</span></div><div class="item"><b style="width:112px;flex:none">${coach ? "✎ Trener" : "☺ Min side"}</b><span class="small">${coach ? "Kroppssjekk, spillere, bilder, høyde og koder." : parent ? "Utviklingen til barnet: mål, video, kamper og dialog med trenerne." : "Din utvikling: mål, video, kamper og dialog med trenerne."}</span></div><div class="item"><b style="width:112px;flex:none">☰ Mer</b><span class="small">PULS, slik vi opptrer og lærer, egentrening${coach ? "" : " og info til foreldre"}.</span></div></div>` },
     coach ? { h: "4. For trenere", b: `<ul class="clean"><li><b>Del noe nytt</b> på Hjem sender varsel til alle.</li><li>Skriver du en <b>beskjed på en økt</b> i kalenderen, får alle varsel.</li><li>Kommentarer på mål og innslag går til spilleren, foreldrene og trenerne.</li><li>Kroppssjekk og nye meldinger ser du under «Siden sist».</li></ul>` }
       : { h: "4. Kroppssjekk", b: `<p>På Hjem står kroppssjekken alltid på <b>«Klar for full økt»</b>. Du trenger bare å endre den når kroppen sier noe annet:</p><ul class="clean"><li><b>Ønsker redusert belastning</b> – støl eller tung kropp.</li><li><b>Trenger tilpasset økt</b> – smerte eller plage. Snakk med treneren.</li></ul><p class="small mute">Det koster aldri plass eller spilletid å si fra.</p>` },
     { h: "Klar!", b: `<p>Da er du i gang. Finner du ikke noe, ligger denne veiledningen under <b>Mer → Slik bruker du appen</b>.</p>` },
@@ -450,29 +457,80 @@ async function sinceCard(el) {
 const spondBtn = (label = "SVAR I SPOND", light) => `<a class="btn full" href="${C.spond.app}" target="_blank" rel="noopener"${light ? ' style="background:#fff;color:var(--navy)"' : ""}>${label} ›</a>`;
 const spondCard = () => `<div class="card"><h3 style="margin:0 0 4px">Kommer du?</h3><p class="small mute" style="margin:0 0 10px">Innkallinger og svar på trening og kamp gjør vi i Spond.</p>${spondBtn()}<p class="small" style="margin:8px 0 0;text-align:center">Ikke med i gruppa ennå? <a href="${C.spond.invite}" target="_blank" rel="noopener">Bli med i Spond</a></p></div>`;
 
+/* ---------- Oppmøte: alle står som påmeldt, man melder seg av ---------- */
+const REASONS = { syk: "Syk", skade: "Skade eller vondt", skole: "Skole", annen: "Annen aktivitet", familie: "Familie eller reise", annet: "Annet" };
+const nowHM = () => new Date().toTimeString().slice(0, 5);
+const started = s => s.date < today() || (s.date === today() && !!s.start_time && hm(s.start_time) <= nowHM());
+const invitedP = (s, pid) => s.for_all || (s.players || []).includes(pid);
+function attPlayer(s, atts) {
+  if (!me.player_id || s.cancelled || !invitedP(s, me.player_id)) return "";
+  const a = atts.find(x => x.session_id === s.id && x.player_id === me.player_id), lock = started(s);
+  return `<div class="att">${a ? `<span class="att-off">✕ Meldt av · ${esc(REASONS[a.reason] || "Annet")}${a.note ? ": " + esc(a.note) : ""}</span>${lock ? "" : `<button type="button" class="btn ghost small" data-on="${s.id}">Meld på igjen</button>`}`
+    : `<span class="att-on">✓ ${me.role === "forelder" ? "Påmeldt" : "Du deltar"}</span>${lock ? "" : `<button type="button" class="btn ghost small" data-off="${s.id}">Meld av</button>`}`}</div><div class="attform" id="af-${s.id}"></div>`;
+}
+function attCoach(s, atts, players) {
+  if (!isCoach() || s.cancelled) return "";
+  const inv = players.filter(p => invitedP(s, p.id)), off = atts.filter(a => a.session_id === s.id);
+  const offIds = new Set(off.map(a => a.player_id)), on = inv.filter(p => !offIds.has(p.id));
+  const pn = id => esc(players.find(p => p.id === id)?.name || "?");
+  return `<details class="attc"><summary><b>${on.length}</b> deltar · <b>${off.length}</b> meldt av</summary><div>
+    ${off.map(a => `<div class="small"><span class="att-off">✕ ${pn(a.player_id)}</span> – ${esc(REASONS[a.reason] || "Annet")}${a.note ? ": " + esc(a.note) : ""} <span class="mute">(${new Date(a.updated_at).toLocaleString("nb-NO", { weekday: "short", hour: "2-digit", minute: "2-digit" })})</span></div>`).join("")}
+    <div class="small" style="margin-top:4px">✓ ${on.map(p => esc(p.name)).join(", ") || "–"}</div></div></details>`;
+}
+function bindAtt(root, reload) {
+  $$("[data-off]", root).forEach(b => b.onclick = e => {
+    e.stopPropagation(); const sid = b.dataset.off, box = $("#af-" + sid, root);
+    box.innerHTML = `<div class="card" style="margin:8px 0 0;color:var(--ink)"><b>Hvorfor kan ${me.role === "forelder" ? "han" : "du"} ikke komme?</b>
+      <div class="chips" style="margin:8px 0">${Object.entries(REASONS).map(([k, v]) => `<label class="chip"><input type="radio" name="r-${sid}" value="${k}" style="display:none"> ${v}</label>`).join("")}</div>
+      <input id="an-${sid}" placeholder="Kort forklaring (valgfritt)" maxlength="140"><div id="am-${sid}"></div>
+      <div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn" id="ao-${sid}">MELD AV</button><button type="button" class="btn ghost" id="ac-${sid}">Avbryt</button></div></div>`;
+    $$(`input[name="r-${sid}"]`, box).forEach(r => r.onchange = () => $$("label.chip", box).forEach(l => l.classList.toggle("on", l.contains(r) ? r.checked : false)));
+    $("#ac-" + sid, box).onclick = () => { box.innerHTML = ""; };
+    $("#ao-" + sid, box).onclick = async () => {
+      const r = $(`input[name="r-${sid}"]:checked`, box);
+      if (!r) { msg($("#am-" + sid, box), "Velg en årsak."); return; }
+      try { await api.setAbsence(sid, me.player_id, r.value, $("#an-" + sid, box).value.trim()); reload(); } catch (err) { msg($("#am-" + sid, box), err.message); }
+    };
+  });
+  $$("[data-on]", root).forEach(b => b.onclick = async e => { e.stopPropagation(); await api.clearAbsence(b.dataset.on, me.player_id); reload(); });
+  $$(".attc", root).forEach(d => d.onclick = e => e.stopPropagation());
+}
+async function nextCard(el) {
+  const ss = (await api.sessions(today(), addDays(today(), 14))).filter(s => !s.cancelled && !started(s) && (isCoach() || invitedP(s, me.player_id)));
+  const s = ss[0];
+  if (!s) { el.innerHTML = ""; return; }
+  const [atts, players] = await Promise.all([api.attendance([s.id]), isCoach() ? api.players() : []]);
+  el.innerHTML = `<div class="card"><p class="kicker">Neste økt</p><h3 style="margin:2px 0">${esc(s.title)}</h3><p class="small mute" style="margin:0 0 8px;text-transform:capitalize">${dayLong(s.date)} · ${hm(s.start_time)}${s.meet_time ? ` · oppmøte ${hm(s.meet_time)}` : ""} · ${esc(s.place || "")}</p>
+    ${isCoach() ? attCoach(s, atts, players) : attPlayer(s, atts)}</div>`;
+  bindAtt(el, () => nextCard(el));
+}
+
 /* ---------- Denne uka ---------- */
 async function pageWeek(main) {
-  const [ss, periods] = await Promise.all([api.sessions(today(), addDays(today(), 60)), api.periods()]);
+  const [ss, periods, players] = await Promise.all([api.sessions(today(), addDays(today(), 60)), api.periods(), isCoach() ? api.players() : []]);
   const active = ss.filter(s => !s.cancelled);
   const next = active[0];
   const wk = next ? monday(next.date) : monday(today());
   const inWeek = ss.filter(s => monday(s.date) === wk);
   const per = periods.find(p => today() >= p.start_date && today() <= p.end_date);
   const match = active.find(s => s.kind === "kamp");
+  const atts = await api.attendance([...new Set([...inWeek, ...(next ? [next] : [])].map(s => s.id))]);
+  const att = s => isCoach() ? attCoach(s, atts, players) : attPlayer(s, atts);
   main.innerHTML = `${ukeTabs("uke")}<p class="kicker">Uke ${week(wk)} · ${dShort(wk)}–${dShort(addDays(wk, 6))}</p><h1>Denne uka</h1>
   ${planCard(planNow())}
   ${next ? `<div class="card hero"><p class="kicker">Neste</p><h2 style="margin:0">${esc(next.title)}</h2>
     <p style="margin:4px 0 12px;text-transform:capitalize">${dayLong(next.date)} · ${hm(next.start_time)}–${hm(next.end_time)}</p>
     <div class="grid2"><div><div class="small mute">OPPMØTE</div><b>${hm(next.meet_time) || "–"}</b></div><div><div class="small mute">STED</div><b>${esc(next.place || "–")}</b></div></div>
-    ${next.theme ? `<p style="margin:12px 0 0"><span class="pill">${esc(next.theme)}</span></p>` : ""}${next.note ? `<p class="small" style="margin-top:8px">${esc(next.note)}</p>` : ""}<div style="margin-top:12px">${spondBtn("KOMMER DU? SVAR I SPOND", true)}</div></div>` : `<div class="card"><p class="mute">Ingen økter lagt inn.</p></div>`}
-  <h2>Resten av uka</h2><div class="card list">${inWeek.filter(s => s !== next).map(sessionItem).join("") || `<p class="mute">Ingenting mer denne uka.</p>`}</div>
+    ${next.theme ? `<p style="margin:12px 0 0"><span class="pill">${esc(next.theme)}</span></p>` : ""}${next.note ? `<p class="small" style="margin-top:8px">${esc(next.note)}</p>` : ""}<div style="margin-top:12px">${att(next)}</div></div>` : `<div class="card"><p class="mute">Ingen økter lagt inn.</p></div>`}
+  <h2>Resten av uka</h2><div class="card list">${inWeek.filter(s => s !== next).map(s => sessionItem(s, att(s))).join("") || `<p class="mute">Ingenting mer denne uka.</p>`}</div>
   <h2>Neste kamp</h2><div class="card">${match ? `<b>${esc(match.title)}</b><div class="mute" style="text-transform:capitalize">${dayLong(match.date)} · oppmøte ${hm(match.meet_time) || "–"} · ${esc(match.place || "")}</div>` : `<span class="mute">Ingen kamper lagt inn ennå.</span>`}</div>`;
+  bindAtt(main, () => route(true));
 }
-function sessionItem(s) {
+function sessionItem(s, extra = "") {
   const d = parse(s.date);
   return `<div class="item ${s.cancelled ? "cancel" : ""}" ${isCoach() ? `data-edit="${s.id}" style="cursor:pointer"` : ""}><div class="date">${DAYS[d.getDay()]}<small>${pad(d.getDate())}.${pad(d.getMonth() + 1)}</small></div>
     <div style="flex:1"><b>${esc(s.title)}</b>${s.cancelled ? ' <span class="pill r">Avlyst</span>' : ""}${s.kind === "glede" ? ' <span class="pill g">Glede</span>' : ""}${s.kind === "kamp" ? ' <span class="pill y">Kamp</span>' : ""}${!s.for_all ? ' <span class="pill x">Utvalgte</span>' : ""}
-    <div class="small mute">${hm(s.start_time)}–${hm(s.end_time)} · ${esc(s.place || "")}${s.theme ? " · " + esc(s.theme) : ""}</div></div></div>`;
+    <div class="small mute">${hm(s.start_time)}–${hm(s.end_time)} · ${esc(s.place || "")}${s.theme ? " · " + esc(s.theme) : ""}</div>${extra}</div></div>`;
 }
 
 /* ---------- Opplåsing: bare det vi jobber med nå (eller har jobbet med) er åpent ---------- */
@@ -901,7 +959,7 @@ async function route(force) {
 
 api = DEMO ? demoApi() : supaApi();
 /* Automatisk oppdatering: laster appen på nytt når en ny versjon er lagt ut. */
-const APP_V = "20261221h";
+const APP_V = "20261222a";
 async function checkUpdate() {
   try {
     const t = await fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(r => r.text());
