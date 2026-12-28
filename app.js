@@ -990,7 +990,7 @@ async function route(force) {
 
 api = DEMO ? demoApi() : supaApi();
 /* Automatisk oppdatering: laster appen på nytt når en ny versjon er lagt ut. */
-const APP_V = "20261228a";
+const APP_V = "20261228b";
 async function checkUpdate() {
   try {
     const t = await fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(r => r.text());
