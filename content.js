@@ -93,6 +93,23 @@ window.CONTENT = {
   // Spond brukes til innkallinger og svar. Appen lenker dit.
   spond: { app: "https://spond.com/client/", invite: "https://spond.com/invite/DMVAN" },
   planStart: "2027-01-04",
+  // Høydemåling hjemme: første måling (startpunkt), deretter siste fredag i hver måned.
+  measure: { start: "2027-08-01" },
+  // Treningskamper og cuper frem til seriestart (fra Vidars regneark 28.12.2026).
+  // wish: true = ønske fra trenerne, ikke avtalt – vises bare for trenere.
+  fixtures: [
+    { date: "2027-01-16", title: "Treningskamp: Kjelsås", level: "Hard" },
+    { date: "2027-01-23", title: "Ingen treningskamp – frisk inn mot cupen", wish: true },
+    { date: "2027-01-29", to: "2027-01-31", title: "Cup: Heming Invitational", level: "Elite", cup: true },
+    { date: "2027-02-06", title: "Ingen treningskamp – restitusjon etter cupen", wish: true },
+    { date: "2027-02-13", title: "Treningskamp: Heming", level: "Hard" },
+    { date: "2027-02-14", title: "Treningskamp: Gran", level: "Medium" },
+    { date: "2027-02-20", title: "Treningskamp: Monolitten", level: "Hard" },
+    { date: "2027-03-06", title: "Treningskamp ønskes (høyt press)", level: "Medium/hard", wish: true },
+    { date: "2027-03-13", title: "Treningskamp ønskes (høyt press / siste tredjedel)", level: "Medium/hard", wish: true },
+    { date: "2027-04-03", title: "Treningskamp: Sprint/Jeløy", level: "Hard" },
+    { date: "2027-04-10", title: "Treningskamp ønskes – mest mulig lik serien", level: "Medium/hard", wish: true },
+  ],
   plan: [
     { id: "P1", name: "Oppstart", weeks: [
       { w: 1, sub: "Bli kjent", focus: "Hils på alle, lær PULS og spill masse.", words: [] } ] },
@@ -104,7 +121,7 @@ window.CONTENT = {
     { id: "P3", count: "Hvor mange ganger vant vi ballen innen 5 sekunder etter balltap?", name: "Omstillinger", weeks: [
       { w: 6, sub: "Offensiv balanse", focus: "Vi står klare før vi mister ballen: liketall eller +1 bak ballen.", words: ["balanse", "rettlop"] },
       { w: 7, sub: "Nullsituasjoner", focus: "Først på ballen: vinn duellene, de løse ballene og andreballene.", words: ["null", "skjerm"] },
-      { w: 8, sub: "Vunnet – og fremover", focus: "Når vi vinner ballen: første touch og første pasning fremover.", words: ["touchfrem", "aapen"] } ] },
+      { w: 8, holiday: "Vinterferie", sub: "Vunnet – og fremover", focus: "Når vi vinner ballen: første touch og første pasning fremover.", words: ["touchfrem", "aapen"] } ] },
     { id: "P4", count: "Hvor mange ballvinninger hadde vi på deres halvdel?", name: "Høyt press", weeks: [
       { w: 9, sub: "Når skal vi gå?", focus: "Kjenn pressignalene og styr dem dit vi vil.", words: ["trigger", "kommunikasjon"] },
       { w: 10, sub: "Hele laget flytter", focus: "Alle går sammen – og kommer tilbake sammen hvis presset blir slått.", words: ["skyv", "mann"] } ] },
