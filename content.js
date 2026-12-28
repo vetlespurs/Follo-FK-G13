@@ -94,7 +94,7 @@ window.CONTENT = {
   spond: { app: "https://spond.com/client/", invite: "https://spond.com/invite/DMVAN" },
   planStart: "2027-01-04",
   // Høydemåling hjemme: første måling (startpunkt), deretter siste fredag i hver måned.
-  measure: { start: "2027-08-01" },
+  measure: { start: "2027-01-08" },
   // Treningskamper og cuper frem til seriestart (fra Vidars regneark 28.12.2026).
   // wish: true = ønske fra trenerne, ikke avtalt – vises bare for trenere.
   fixtures: [
@@ -107,6 +107,7 @@ window.CONTENT = {
     { date: "2027-02-20", title: "Treningskamp: Monolitten", level: "Hard" },
     { date: "2027-03-06", title: "Treningskamp ønskes (høyt press)", level: "Medium/hard", wish: true },
     { date: "2027-03-13", title: "Treningskamp ønskes (høyt press / siste tredjedel)", level: "Medium/hard", wish: true },
+    { date: "2027-03-26", to: "2027-03-29", title: "Cup: Future Cup, Göteborg (påske, 5 kamper) – vurderes", level: "Blandet", cup: true, wish: true },
     { date: "2027-04-03", title: "Treningskamp: Sprint/Jeløy", level: "Hard" },
     { date: "2027-04-10", title: "Treningskamp ønskes – mest mulig lik serien", level: "Medium/hard", wish: true },
   ],
