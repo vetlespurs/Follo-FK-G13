@@ -48,6 +48,17 @@ function growth(hs) {
   res.zone = recent.some(x => x.z === "r") ? "r" : recent.some(x => x.z === "y") ? "y" : f.z;
   return res;
 }
+/* Måledager: startpunkt + siste fredag i hver måned etter det. Varsel fredag, påminnelse lørdag og søndag. */
+function measureDays(to = addDays(today(), 400)) {
+  const out = [C.measure.start]; let d = parse(C.measure.start); d.setDate(1);
+  for (let i = 0; i < 24; i++) {
+    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0); while (last.getDay() !== 5) last.setDate(last.getDate() - 1);
+    const x = iso(last); if (x > C.measure.start && x <= to && !out.includes(x)) out.push(x); d.setMonth(d.getMonth() + 1);
+  }
+  return out.sort();
+}
+const measureNow = (d = today()) => measureDays().find(m => d >= m && d <= addDays(m, 2)) || null;
+const nextMeasure = (d = today()) => measureDays().find(m => m >= d) || null;
 const ZONE = { g: ["g", "Grønn"], y: ["y", "Gul"], r: ["r", "Rød"], ukjent: ["x", "For få målinger"] };
 const zonePill = z => `<span class="pill ${ZONE[z][0]}">${ZONE[z][1]}</span>`;
 const TILTAK = {
@@ -113,7 +124,7 @@ function supaApi() {
     logs: async pid => { let q = sb.from("logs").select("*").order("created_at", { ascending: false }).limit(200); if (pid) q = q.eq("player_id", pid); return ok(await q); },
     saveLog: async l => ok(await sb.from("logs").upsert(l, { onConflict: "session_id,player_id" })),
     heights: async pid => { let q = sb.from("heights").select("*").order("measured_on"); if (pid) q = q.eq("player_id", pid); return ok(await q); },
-    addHeight: async h => ok(await sb.from("heights").upsert(h, { onConflict: "player_id,measured_on" })),
+    addHeight: async h => { const r = ok(await sb.from("heights").upsert(h, { onConflict: "player_id,measured_on" }).select().single()); if (me.role !== "trener") notify("height", r.id); return r; },
     deleteGoal: async id => ok(await sb.from("goals").delete().eq("id", id)),
     followup: async pid => ok(await sb.from("followup").select("*").eq("player_id", pid).order("created_at", { ascending: false })),
     addFollowup: async f => { const r = ok(await sb.from("followup").insert(f).select().single()); notify("followup", r.id); return r; },
@@ -566,6 +577,8 @@ async function bodyCard(el) {
 /* ---------- Periodeplan (uke for uke) ---------- */
 const wkStart = w => addDays(C.planStart, (w - 1) * 7);
 const pFrom = p => p.weeks ? p.weeks[0].w : p.from, pTo = p => p.weeks ? p.weeks[p.weeks.length - 1].w : p.to;
+const fixturesIn = (from, to) => (C.fixtures || []).filter(f => f.date >= from && f.date <= to && (!f.wish || isCoach()));
+const fixLine = f => `<div class="small" style="margin-top:4px">${f.cup ? "🏆" : f.level ? "⚽" : "–"} <b>${esc(f.title)}</b>${f.level ? ` · ${esc(f.level)}` : ""} <span class="mute">${dShort(f.date)}${f.to ? "–" + dShort(f.to) : ""}${f.wish ? " · ønske" : ""}</span></div>`;
 const wordChips = ids => (ids || []).length ? `<div class="chips" style="gap:6px;margin-top:6px">${ids.map(id => { const c = C.concepts.find(x => x.id === id); return c ? (isOpen(id) ? `<a class="chip sm" href="#/begrep/${id}">${esc(c.word)}</a>` : `<span class="chip sm locked">🔒 ${esc(c.word)}</span>`) : ""; }).join("")}</div>` : "";
 function planNow(d = today()) {
   for (const p of C.plan) {
@@ -581,13 +594,13 @@ function planCard(n) {
   const { p, x, soon } = n;
   const w = x ? x.w : week(monday(today()));
   return `<div class="card"><p class="kicker">${soon ? "Første uke" : "Ukas tema"} · Uke ${w} · ${dShort(wkStart(w))}–${dShort(addDays(wkStart(w), 6))}</p>
-    <span class="pill">${esc(p.name)}</span>${x ? `<h2 style="margin:8px 0 2px">${esc(x.sub)}</h2><p class="mute" style="margin:0">${esc(x.focus)}</p>${wordChips(x.words)}` : `<p class="mute" style="margin:8px 0 0">${esc(p.text || "")}</p>`}${p.count ? `<p class="small" style="margin:10px 0 0"><b>Dette teller vi i kamp:</b> ${esc(p.count)}</p>` : ""}</div>`;
+    <span class="pill">${esc(p.name)}</span>${x ? `<h2 style="margin:8px 0 2px">${esc(x.sub)}</h2><p class="mute" style="margin:0">${esc(x.focus)}</p>${wordChips(x.words)}` : `<p class="mute" style="margin:8px 0 0">${esc(p.text || "")}</p>`}${p.count ? `<p class="small" style="margin:10px 0 0"><b>Dette teller vi i kamp:</b> ${esc(p.count)}</p>` : ""}${x && x.holiday ? `<p class="small" style="margin:8px 0 0"><span class="pill x">${esc(x.holiday)}</span></p>` : ""}${fixturesIn(wkStart(w), addDays(wkStart(w), 6)).map(fixLine).join("")}</div>`;
 }
 function planList(n) {
   return C.plan.map(p => {
     const open = n && n.p === p;
     const lk = x => !isCoach() && x.w > curWeek();
-    const rows = p.weeks ? p.weeks.map(x => `<div class="wrow ${n && n.x === x ? "now" : ""} ${x.off ? "off" : ""} ${lk(x) ? "locked" : ""}"><div class="wk">Uke ${x.w}<small>${dShort(wkStart(x.w))}</small></div><div style="flex:1"><b>${lk(x) ? "🔒 " : ""}${esc(x.sub)}</b>${lk(x) ? `<div class="small mute">Åpnes uke ${x.w}.</div>` : `<div class="small mute">${esc(x.focus)}</div>${wordChips(x.words)}`}</div></div>`).join("")
+    const rows = p.weeks ? p.weeks.map(x => `<div class="wrow ${n && n.x === x ? "now" : ""} ${x.off ? "off" : ""} ${lk(x) ? "locked" : ""}"><div class="wk">Uke ${x.w}<small>${dShort(wkStart(x.w))}</small></div><div style="flex:1">${x.holiday ? `<span class="pill x">${esc(x.holiday)}</span> ` : ""}<b>${lk(x) ? "🔒 " : ""}${esc(x.sub)}</b>${lk(x) ? `<div class="small mute">Åpnes uke ${x.w}.</div>` : `<div class="small mute">${esc(x.focus)}</div>${wordChips(x.words)}`}${fixturesIn(wkStart(x.w), addDays(wkStart(x.w), 6)).map(fixLine).join("")}</div></div>`).join("")
       : `<p class="small mute" style="margin:0">${esc(p.text)}</p>`;
     const cnt = p.count ? `<p class="small" style="margin:8px 0 0"><b>Dette teller vi i kamp:</b> ${esc(p.count)}</p>` : "";
     return `<details ${open ? "open" : ""}><summary>${esc(p.name)} <span class="small mute" style="font-weight:400">· uke ${pFrom(p)}${pTo(p) !== pFrom(p) ? "–" + pTo(p) : ""}</span></summary><div>${rows}${cnt}</div></details>`;
@@ -617,6 +630,7 @@ async function pageCalendar(main) {
     <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="repeat" style="width:auto"> Gjenta hver uke i 8 uker</label>
     <div id="sm"></div><button class="btn full">LAGRE</button></form></div></details>` : ""}
   ${planCard(planNow())}
+  <h2>Kamper og cuper frem til serien</h2><div class="card">${fixturesIn("2000-01-01", "2100-01-01").map(f => fixLine(f)).join("") || `<p class="mute" style="margin:0">Ingen planlagt ennå.</p>`}<p class="small mute" style="margin:8px 0 0">Tider og oppmøte kommer i kalenderen når de er klare.${isCoach() ? " «Ønske» ser bare trenerne." : ""}</p></div>
   <h2>Klubbens datoer</h2><div class="card list">${C.clubEvents.map(e => `<div class="item" style="align-items:flex-start"><div class="date ev">${esc(e.when)}</div><div><b>${esc(e.title)}</b><div class="small mute">${esc(e.text)}</div></div></div>`).join("")}</div>
   <h2>Årshjulet</h2><p class="small mute" style="margin-top:-6px">Ett tema i hver periode, og ett undertema hver uke. Trykk på et ord for å lese mer.</p>
   ${planList(planNow())}
@@ -763,10 +777,12 @@ function heightBlock(player, hs) {
   if (!player) return "";
   if (!player.consent) return `<h2>Høyde</h2><div class="card"><p class="mute" style="margin:0">Vi har ikke samtykke fra foresatte ennå, så høyde lagres ikke. Se «For foreldre» under Mer.</p></div>`;
   const s = [...hs].sort((a, b) => b.measured_on.localeCompare(a.measured_on));
-  const due = !s[0] || (Date.now() - parse(s[0].measured_on)) / 864e5 > 28;
+  const mNow = measureNow(), due = mNow && !(s[0] && s[0].measured_on >= mNow), nxt = nextMeasure();
+  const own = me.role === "spiller" || me.role === "forelder";
   return `<h2>Høyde</h2><div class="card">${s[0] ? `<div class="row between"><b style="font-size:24px">${String(s[0].cm).replace(".", ",")} cm</b>${due ? '<span class="pill y">Tid for måling</span>' : ""}</div>
     <p class="small mute">Målt ${dShort(s[0].measured_on)}${s[1] ? ` · ${(s[0].cm - s[1].cm) >= 0 ? "+" : ""}${(s[0].cm - s[1].cm).toFixed(1).replace(".", ",")} cm siden ${dShort(s[1].measured_on)}` : ""}</p>` : `<p class="mute">Ingen målinger ennå.</p>`}
-    <p class="small">Trenerne måler høyden én fredag i måneden – uten sko, mot samme vegg.</p>
+    ${own ? `<form id="hf" style="margin-top:10px"><p class="small" style="margin:0 0 6px"><b>Slik måler dere:</b> om morgenen, uten sko, mot samme vegg. Mål to ganger og skriv snittet.</p><div class="grid2"><div><label>Høyde i cm</label><input name="cm" inputmode="decimal" placeholder="f.eks. 158,5" required></div><div><label>Dato</label><input type="date" name="d" value="${today()}" required></div></div><div id="hm"></div><button class="btn full">LAGRE HØYDE</button></form>
+    <p class="small mute" style="margin:8px 0 0">${mNow ? "Måledag nå" : nxt ? "Neste måledag: " + dayLong(nxt) : ""} · siste fredag i måneden. Du får varsel på måledagen, og en påminnelse lørdag og søndag hvis høyden ikke er lagt inn. Bare trenerne ser tallene, aldri laget.</p>` : `<p class="small">Foreldrene måler hjemme siste fredag i måneden.</p>`}
     ${s.length ? `<details style="margin-top:12px"><summary>Tidligere målinger</summary><div>${s.map((h, i) => `<div class="row between small" style="padding:4px 0;border-top:1px solid var(--line)"><span>${dShort(h.measured_on)}</span><b>${String(h.cm).replace(".", ",")} cm</b><span class="mute">${s[i + 1] ? ((h.cm - s[i + 1].cm) >= 0 ? "+" : "") + (h.cm - s[i + 1].cm).toFixed(1).replace(".", ",") : ""}</span></div>`).join("")}</div></details>` : ""}</div>`;
 }
 function bindHeight(player) {
@@ -796,6 +812,20 @@ async function pageLog(main, sid) {
     try { await api.saveLog({ session_id: sid, player_id: me.player_id, pain, pain_where: pain === "nei" ? "" : v.pain_where, good1: v.good1, good2: v.good2, good3: v.good3, better: v.better, wants_talk: !!v.wants_talk }); location.hash = "#/meg"; } catch (err) { msg($("#lm"), err.message); } };
 }
 
+/* Høydeoversikt for trenerne: siste måling, endring, sone og om runden er målt. */
+function heightTable(players, hs, G) {
+  const lastM = measureDays(today()).filter(m => m <= today()).pop(), nxt = nextMeasure();
+  const rows = players.filter(p => p.consent).map(p => {
+    const s = hs.filter(h => h.player_id === p.id).sort((a, b) => b.measured_on.localeCompare(a.measured_on)), g = G[p.id];
+    const done = lastM && s[0] && s[0].measured_on >= lastM;
+    const diff = s[1] ? s[0].cm - s[1].cm : null;
+    return { p, s, g, done, diff, order: { r: 0, y: 1, ukjent: 2, g: 3 }[g.zone] };
+  }).sort((a, b) => a.order - b.order || a.p.name.localeCompare(b.p.name));
+  const f = x => String(x).replace(".", ",");
+  return `<h3 style="margin:14px 0 4px">Høyde</h3><p class="small mute" style="margin:0 0 6px">${lastM ? `Siste måledag ${dShort(lastM)}: ${rows.filter(r => r.done).length} av ${rows.length} har målt.` : "Ingen måledag ennå."}${nxt ? ` Neste: ${dShort(nxt)}.` : ""} Oppdateres med en gang foreldrene legger inn.</p>
+    <div class="list">${rows.map(r => `<a class="item small" href="#/spiller/${r.p.id}" style="text-decoration:none;color:inherit"><div style="flex:1"><b>${esc(r.p.name)}</b><div class="mute">${r.s[0] ? `${f(r.s[0].cm)} cm · ${dShort(r.s[0].measured_on)}${r.diff !== null ? ` · ${r.diff >= 0 ? "+" : ""}${f(r.diff.toFixed(1))} cm` : ""}${r.g.avg !== null ? ` · snitt ${f(r.g.avg.toFixed(2))} cm/mnd` : ""}` : "Ingen målinger"}</div></div>${zonePill(r.g.zone)}${lastM && !r.done ? ' <span class="pill x">Ikke målt</span>' : ""}</a>`).join("") || `<p class="mute">Ingen spillere med samtykke.</p>`}</div>`;
+}
+
 /* ---------- Trener ---------- */
 async function pageCoach(main) {
   const [players, hs, logs, profiles, codes, ss] = await Promise.all([api.players(), api.heights(), api.logs(), api.profiles(), api.codes(), api.sessions(addDays(today(), -30), today())]);
@@ -815,7 +845,8 @@ async function pageCoach(main) {
     <p class="small mute" style="margin:8px 0 0">Samme spiller flere dager på rad, eller sammen med et vekstflagg: ta en prat og juster belastningen.</p></div>
   <div id="pushBox"></div>
   <h2>Vekstsoner</h2><div class="card"><div class="row" style="gap:6px;flex-wrap:wrap">${zonePill("g")} ${count("g")} ${zonePill("y")} ${count("y")} ${zonePill("r")} ${count("r")}</div>
-    <details style="margin-top:10px"><summary>Tiltak fra skaderisikoplanen</summary><div>${["r", "y", "g"].map(z => `<p class="small">${zonePill(z)} ${TILTAK[z]}</p>`).join("")}<p class="small mute">Rød: over 2 cm siste måned. Gul: over 0,6 cm/mnd i snitt siste 3 mnd eller over 1 cm siste måned. Spilleren står i sona minst 3 mnd etter siste flagg. Vurder alltid smerter, funksjon og totalbelastning.</p></div></details></div>
+    <details style="margin-top:10px"><summary>Tiltak fra skaderisikoplanen</summary><div>${["r", "y", "g"].map(z => `<p class="small">${zonePill(z)} ${TILTAK[z]}</p>`).join("")}<p class="small mute">Rød: over 2 cm siste måned. Gul: over 0,6 cm/mnd i snitt siste 3 mnd eller over 1 cm siste måned. Spilleren står i sona minst 3 mnd etter siste flagg. Vurder alltid smerter, funksjon og totalbelastning.</p></div></details>
+    ${heightTable(players, hs, G)}</div>
   <h2>Spillere</h2><div class="card list">${players.map(p => { const g = G[p.id]; return `<a class="item" href="#/spiller/${p.id}" style="text-decoration:none;color:inherit">${avatar(p, urls, 40)}<div style="flex:1"><b>${esc(p.name)}</b><div class="small mute">${esc(p.position || "")} · ${profiles.filter(x => x.player_id === p.id && x.role === "forelder").length} foreldre · ${profiles.some(x => x.player_id === p.id && x.role === "spiller") ? "har konto" : "ingen konto"}</div></div>
     ${p.consent ? zonePill(g.zone) + (g.stale ? ' <span class="pill x">Mangler måling</span>' : "") : '<span class="pill x">Uten samtykke</span>'}</a>`; }).join("") || `<p class="mute">Legg til spillerne først.</p>`}</div>
   <details><summary>+ Legg til spiller</summary><div><form id="np"><label>Navn</label><input name="name" required><label>Posisjon</label><select name="position">${["Keeper", "Stopper", "Kanteier", "Sekser", "Åtter", "Spiss"].map(x => `<option>${x}</option>`).join("")}</select>
@@ -959,7 +990,7 @@ async function route(force) {
 
 api = DEMO ? demoApi() : supaApi();
 /* Automatisk oppdatering: laster appen på nytt når en ny versjon er lagt ut. */
-const APP_V = "20261222a";
+const APP_V = "20261228a";
 async function checkUpdate() {
   try {
     const t = await fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(r => r.text());
