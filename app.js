@@ -100,6 +100,8 @@ function supaApi() {
     players: async () => ok(await sb.from("players").select("*").order("name")),
     addPlayer: async p => ok(await sb.from("players").insert(p).select().single()),
     updatePlayer: async (id, p) => ok(await sb.from("players").update(p).eq("id", id)),
+    giveConsent: async name => ok(await sb.rpc("give_consent", { p_name: name, p_version: CONSENT_V })),
+    async withdrawConsent(pid) { await sb.storage.from("player-photos").remove([pid + ".jpg"]).catch(() => {}); ok(await sb.rpc("withdraw_consent", { p_player: pid })); },
     profiles: async () => ok(await sb.from("profiles").select("*").order("name")),
     periods: async () => ok(await sb.from("periods").select("*").order("start_date")),
     async sessions(from, to) {
@@ -224,6 +226,8 @@ function demoApi() {
     players: () => delay(db.players.slice().sort((a, b) => a.name.localeCompare(b.name))),
     async addPlayer(p) { const r = { id: uid(), active: true, ...p }; db.players.push(r); return r; },
     async updatePlayer(id, p) { Object.assign(db.players.find(x => x.id === id), p); },
+    async giveConsent(name) { if (!name) throw new Error("Skriv det fulle navnet ditt."); Object.assign(db.players.find(x => x.id === current.player_id), { consent: true, consent_at: new Date().toISOString(), consent_by_name: name, consent_version: CONSENT_V }); },
+    async withdrawConsent(pid) { Object.assign(db.players.find(x => x.id === pid), { consent: false, consent_at: null, consent_by_name: null }); db.heights = db.heights.filter(h => h.player_id !== pid); },
     profiles: () => delay(db.profiles),
     periods: () => delay(db.periods),
     sessions: (from, to) => delay(db.sessions.filter(s => vis(s) && (!from || s.date >= from) && (!to || s.date <= to)).sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time))),
@@ -565,7 +569,7 @@ const BODY = {
 async function bodyCard(el) {
   if (!me.player_id) { el.innerHTML = ""; return; }
   const pl = (await api.players().catch(() => [])).find(p => p.id === me.player_id);
-  if (!pl?.consent) { el.innerHTML = ""; return; }
+  if (!pl?.consent) { el.innerHTML = pl && me.role === "forelder" ? `<a href="#/meg" style="text-decoration:none"><div class="card hero"><p class="kicker">Før første måling 8. januar</p><h2 style="margin:0 0 4px">Gi samtykke</h2><p style="margin:0">Vi trenger samtykke fra dere før vi kan lagre høyde, kroppssjekk og bilde av ${esc(pl.name)}. Tar ett minutt. Åpne ›</p></div></a>` : pl && me.role === "spiller" ? `<div class="card"><p class="small mute" style="margin:0">Be foreldrene dine gi samtykke i appen, så kan du bruke kroppssjekk og høyde.</p></div>` : ""; return; }
   const rows = await api.bodyChecks(today(), me.player_id);
   const cur = rows[0]?.status || "klar";
   el.innerHTML = `<div class="card"><p class="kicker">Kroppssjekk i dag</p><h3 style="margin:2px 0 4px">${me.role === "spiller" ? "Hvordan er kroppen?" : "Hvordan er kroppen til barnet ditt?"}</h3>
@@ -754,6 +758,7 @@ async function pageMe(main) {
       <p style="margin:0">Mål på kort og lang sikt, videoklipp, kampene dine og dialog med trenerne.</p>
       <p class="small" style="margin:8px 0 0">${goals.filter(g => g.status === "aktiv").length} aktive mål${per ? " · " + esc(per.name) : ""} · Åpne ›</p></div></a>`;
     html += heightBlock(player, hs);
+    if (me.role === "forelder" && player) html += consentBlock(player);
   }
   html += `<div id="pushBox"></div><h2>Bytt passord</h2><form id="pw" class="card"><label>Nytt passord</label><input type="password" name="p" minlength="8" required><div class="hint">Minst 8 tegn.</div><label>Gjenta passord</label><input type="password" name="p2" minlength="8" required><div id="pwm"></div><button class="btn full">LAGRE PASSORD</button></form>
   <button class="btn ghost full" id="out">LOGG UT</button>`;
@@ -761,6 +766,7 @@ async function pageMe(main) {
   $$("[data-goal]").forEach(b => b.onclick = async () => { await api.updateGoal(b.dataset.goal, { status: b.dataset.st }); route(true); });
   if ($("#gf")) $("#gf").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); const per = (await api.periods()).find(p => today() >= p.start_date && today() <= p.end_date); try { await api.addGoal({ ...v, player_id: me.player_id, period_id: per?.id || null }); route(true); } catch (err) { msg($("#gm"), err.message); } };
   bindHeight(player);
+  bindConsent(player);
   pushCard($("#pushBox"));
   $("#pw").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { if (v.p !== v.p2) throw new Error("Passordene er ikke like."); await api.changePw(v.p); msg($("#pwm"), "Passordet er lagret.", "ok"); e.target.reset(); } catch (err) { msg($("#pwm"), err.message); } };
   $("#out").onclick = async () => { await api.logout(); me = null; location.hash = "#/login"; route(true); };
@@ -773,9 +779,29 @@ async function resizeImage(file, max = 480) {
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
 }
+const CONSENT_V = "2027-01";
+const CONSENT_TEXT = [
+  ["Hva vi lagrer", "Høyden, som dere måler hjemme siste fredag i måneden, og vekstsona appen regner ut fra den. Kroppssjekken, der spilleren eller dere sier hvordan kroppen kjennes før trening. Et bilde av spilleren, hvis treneren laster opp et."],
+  ["Hvorfor", "Gutter i vekstspurten får lettere belastningsskader. Med høyden kan vi se hvem som vokser raskt og senke belastningen i tide. Kroppssjekken bruker vi til å tilpasse økta den dagen."],
+  ["Hvem ser det", "Bare lagets trenere, spilleren og dere foresatte. Aldri de andre spillerne eller foreldrene."],
+  ["Hvor lenge", "Kroppssjekken slettes etter 60 dager. Høyde og bilde slettes når spilleren slutter på laget, eller når dere trekker samtykket."],
+  ["Frivillig", "Det er frivillig. Spilleren får trene og spille like mye uten samtykke. Dere kan trekke samtykket når som helst her i appen. Da slettes høyde, kroppssjekk og bilde med en gang."],
+];
+function consentBlock(p) {
+  const list = CONSENT_TEXT.map(([h, t]) => `<p class="small" style="margin:0 0 8px"><b>${h}:</b> ${t}</p>`).join("");
+  if (p.consent) return `<h2>Samtykke</h2><div class="card"><p style="margin:0 0 6px"><span class="pill g">✓ Gitt</span> ${p.consent_by_name ? "av " + esc(p.consent_by_name) : ""}${p.consent_at ? " · " + new Date(p.consent_at).toLocaleDateString("nb-NO") : ""}</p>
+    <details><summary>Les hva dere har samtykket til</summary><div>${list}</div></details><div id="csm"></div><button class="btn ghost full" id="cwd" style="margin-top:8px">TREKK SAMTYKKE</button></div>`;
+  return `<h2>Samtykke</h2><div class="card"><h3 style="margin:0 0 8px">Høyde, kroppssjekk og bilde av ${esc(p.name)}</h3>${list}
+    <form id="cf"><label style="font-weight:400;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="ok" required style="width:auto;margin-top:3px"> Jeg er foresatt til ${esc(p.name)} og samtykker til at laget lagrer og bruker opplysningene slik det står over.</label>
+    <label>Ditt fulle navn</label><input name="n" value="${esc(me.name || "")}" required><div id="csm"></div><button class="btn full">GI SAMTYKKE</button></form></div>`;
+}
+function bindConsent(p) {
+  if ($("#cf")) $("#cf").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { await api.giveConsent(v.n.trim()); route(true); } catch (err) { msg($("#csm"), err.message); } };
+  if ($("#cwd")) $("#cwd").onclick = async () => { if (!confirm("Trekke samtykket? Høyde, kroppssjekk og bilde av " + p.name + " slettes med en gang, og kan ikke hentes tilbake.")) return; try { await api.withdrawConsent(p.id); route(true); } catch (err) { msg($("#csm"), err.message); } };
+}
 function heightBlock(player, hs) {
   if (!player) return "";
-  if (!player.consent) return `<h2>Høyde</h2><div class="card"><p class="mute" style="margin:0">Vi har ikke samtykke fra foresatte ennå, så høyde lagres ikke. Se «For foreldre» under Mer.</p></div>`;
+  if (!player.consent) return me.role === "forelder" ? "" : `<h2>Høyde</h2><div class="card"><p class="mute" style="margin:0">Vi har ikke samtykke fra foresatte ennå, så høyde lagres ikke. Be foreldrene dine gi samtykke i appen.</p></div>`;
   const s = [...hs].sort((a, b) => b.measured_on.localeCompare(a.measured_on));
   const mNow = measureNow(), due = mNow && !(s[0] && s[0].measured_on >= mNow), nxt = nextMeasure();
   const own = me.role === "spiller" || me.role === "forelder";
@@ -847,10 +873,10 @@ async function pageCoach(main) {
   <h2>Vekstsoner</h2><div class="card"><div class="row" style="gap:6px;flex-wrap:wrap">${zonePill("g")} ${count("g")} ${zonePill("y")} ${count("y")} ${zonePill("r")} ${count("r")}</div>
     <details style="margin-top:10px"><summary>Tiltak fra skaderisikoplanen</summary><div>${["r", "y", "g"].map(z => `<p class="small">${zonePill(z)} ${TILTAK[z]}</p>`).join("")}<p class="small mute">Rød: over 2 cm siste måned. Gul: over 0,6 cm/mnd i snitt siste 3 mnd eller over 1 cm siste måned. Spilleren står i sona minst 3 mnd etter siste flagg. Vurder alltid smerter, funksjon og totalbelastning.</p></div></details>
     ${heightTable(players, hs, G)}</div>
-  <h2>Spillere</h2><div class="card list">${players.map(p => { const g = G[p.id]; return `<a class="item" href="#/spiller/${p.id}" style="text-decoration:none;color:inherit">${avatar(p, urls, 40)}<div style="flex:1"><b>${esc(p.name)}</b><div class="small mute">${esc(p.position || "")} · ${profiles.filter(x => x.player_id === p.id && x.role === "forelder").length} foreldre · ${profiles.some(x => x.player_id === p.id && x.role === "spiller") ? "har konto" : "ingen konto"}</div></div>
+  <h2>Spillere</h2><p class="small mute" style="margin:-4px 0 8px">Samtykke fra foresatte: <b>${players.filter(p => p.consent).length} av ${players.length}</b></p><div class="card list">${players.map(p => { const g = G[p.id]; return `<a class="item" href="#/spiller/${p.id}" style="text-decoration:none;color:inherit">${avatar(p, urls, 40)}<div style="flex:1"><b>${esc(p.name)}</b><div class="small mute">${esc(p.position || "")} · ${profiles.filter(x => x.player_id === p.id && x.role === "forelder").length} foreldre · ${profiles.some(x => x.player_id === p.id && x.role === "spiller") ? "har konto" : "ingen konto"}</div></div>
     ${p.consent ? zonePill(g.zone) + (g.stale ? ' <span class="pill x">Mangler måling</span>' : "") : '<span class="pill x">Uten samtykke</span>'}</a>`; }).join("") || `<p class="mute">Legg til spillerne først.</p>`}</div>
   <details><summary>+ Legg til spiller</summary><div><form id="np"><label>Navn</label><input name="name" required><label>Posisjon</label><select name="position">${["Keeper", "Stopper", "Kanteier", "Sekser", "Åtter", "Spiss"].map(x => `<option>${x}</option>`).join("")}</select>
-    <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="consent" style="width:auto"> Foresatte har gitt samtykke til høyde, kroppssjekk og bilde</label><div id="npm"></div><button class="btn full">LEGG TIL</button></form></div></details>
+    <p class="small mute">Foresatte gir samtykke selv i appen når de har logget inn.</p><div id="npm"></div><button class="btn full">LEGG TIL</button></form></div></details>
   <h2>Ny konto</h2><div class="card"><p class="small mute">Lag en kode og send den til personen. Koden gjelder i 14 dager.</p>
     <div class="seg" id="role">${["spiller", "forelder", "trener"].map((r, i) => `<button type="button" data-r="${r}" class="${i ? "" : "on"}">${r[0].toUpperCase() + r.slice(1)}</button>`).join("")}</div>
     <div id="rp"><label>Spiller</label><select id="cp">${players.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></div>
@@ -869,7 +895,7 @@ async function pageCoach(main) {
       $("#cm").innerHTML = share(code, `Hei! Her er koden din til lagets side for Follo G13: ${code}\n\nGå til ${url}, trykk «Første gang?» og lag ditt eget brukernavn og passord. Koden gjelder i 14 dager.`); } catch (err) { msg($("#cm"), err.message); } };
   $("#pmk").onclick = async () => { try { const pid = $("#pp").value; const p = profiles.find(x => x.id === pid); const code = await api.makeCode("passord", null, null, null, pid);
       $("#pcm").innerHTML = share(code, `Hei! Her er en kode for å lage nytt passord: ${code}\n\nGå til ${url}, trykk «Glemt passord?», skriv brukernavnet ditt (${p.username}) og koden. Koden gjelder i 14 dager.`); } catch (err) { msg($("#pcm"), err.message); } };
-  $("#np").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { await api.addPlayer({ name: v.name.trim(), position: v.position, consent: !!v.consent }); route(true); } catch (err) { msg($("#npm"), err.message); } };
+  $("#np").onsubmit = async e => { e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)); try { await api.addPlayer({ name: v.name.trim(), position: v.position }); route(true); } catch (err) { msg($("#npm"), err.message); } };
 }
 async function pagePlayer(main, id) {
   const [players, hs, goals, bcs] = await Promise.all([api.players(), api.heights(id), api.goals(id), api.bodyChecks(addDays(today(), -30), id).catch(() => [])]);
@@ -879,7 +905,7 @@ async function pagePlayer(main, id) {
   const sh = [...hs].sort((a, b) => b.measured_on.localeCompare(a.measured_on));
   main.innerHTML = `<a href="#/trener">‹ Trener</a><div class="row" style="gap:14px;margin-top:8px">${avatar(p, urls, 72)}<div><h1 style="margin:0">${esc(p.name)}</h1><p class="mute" style="margin:0">${esc(p.position || "")}</p></div></div>
   ${p.consent ? `<div class="card"><label style="margin:0">Bilde av spilleren</label><input type="file" id="photo" accept="image/*" style="margin-top:6px"><div id="phm"></div><p class="small mute" style="margin:6px 0 0">Vises bare for trenerne og spilleren selv. Bildet gjøres lite før det lagres.</p></div>` : ""}
-  <div class="card"><label style="font-weight:400;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="cons" ${p.consent ? "checked" : ""} style="width:auto"> Samtykke fra foresatte til høyde, kroppssjekk og bilde</label></div>
+  <div class="card">${p.consent ? `<p style="margin:0"><span class="pill g">✓ Samtykke</span> ${p.consent_by_name ? "gitt av " + esc(p.consent_by_name) : ""}${p.consent_at ? " · " + new Date(p.consent_at).toLocaleDateString("nb-NO") : ""}</p><div id="csm"></div><button class="linkbtn small" id="cwd" style="margin-top:6px">Trekk samtykke (når foresatte ber om det)</button>` : `<p style="margin:0"><span class="pill x">Uten samtykke</span> <span class="small mute">Foresatte gir samtykke selv under Min side i appen.</span></p>`}</div>
   <h2>Vekst</h2><div class="card">${p.consent ? `<div class="row between">${zonePill(g.zone)}${g.stale ? '<span class="pill x">Mangler måling</span>' : ""}</div>
     ${g.last != null ? `<p class="small" style="margin-top:8px">Siste måned: <b>${g.last.toFixed(1).replace(".", ",")} cm/mnd</b> · Snitt siste 3 mnd: <b>${g.avg.toFixed(1).replace(".", ",")} cm/mnd</b></p>` : ""}
     ${g.zone !== "ukjent" ? `<p class="small">${TILTAK[g.zone]}</p>` : ""}
@@ -887,7 +913,7 @@ async function pagePlayer(main, id) {
     <form id="hf" style="margin-top:10px"><div class="grid2"><div><label>Høyde i cm</label><input name="cm" inputmode="decimal" placeholder="f.eks. 158,5" required></div><div><label>Dato</label><input type="date" name="d" value="${today()}" required></div></div><div id="hm"></div><button class="btn full">LAGRE MÅLING</button></form>` : '<p class="mute" style="margin:0">Uten samtykke lagres ikke høyde.</p>'}</div>
   <a href="#/utvikling/${id}" style="text-decoration:none"><div class="card hero"><p class="kicker">Individuell oppfølging</p><h2 style="margin:0 0 4px">Mål, video og kamper</h2><p style="margin:0">${goals.filter(g => g.status === "aktiv").length} aktive mål · Åpne ›</p></div></a>
   <h2>Kroppssjekk (siste 30 dager)</h2><div class="card list">${bcs.filter(b => b.status !== "klar").map(b => `<div class="item"><span class="pill ${BODY[b.status].c}">${b.status === "redusert" ? "Redusert" : "Tilpasset"}</span><div style="flex:1"><span class="small mute">${dShort(b.day)}</span><div class="small">${BODY[b.status].t}</div></div></div>`).join("") || `<p class="mute" style="margin:0">Har stått på «Klar» hele perioden.</p>`}</div>`;
-  $("#cons").onchange = async e => { await api.updatePlayer(id, { consent: e.target.checked }); route(true); };
+  bindConsent(p);
   bindHeight(p);
   if ($("#photo")) $("#photo").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { msg($("#phm"), "Laster opp …", "info"); await api.uploadPhoto(id, await resizeImage(f)); route(true); } catch (err) { msg($("#phm"), err.message); } };
 }
@@ -990,7 +1016,7 @@ async function route(force) {
 
 api = DEMO ? demoApi() : supaApi();
 /* Automatisk oppdatering: laster appen på nytt når en ny versjon er lagt ut. */
-const APP_V = "20261228b";
+const APP_V = "20261230a";
 async function checkUpdate() {
   try {
     const t = await fetch("index.html?x=" + Date.now(), { cache: "no-store" }).then(r => r.text());
