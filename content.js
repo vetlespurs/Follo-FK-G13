@@ -469,6 +469,6 @@ window.CONTENT = {
     { h: "Vekst og modning", p: "Mange spillere er i eller på vei inn i vekstspurten. Da øker risikoen for belastningsplager i hæl og kne. Trenerne måler derfor høyden én fredag i måneden – uten sko, mot samme vegg. To målinger, vi bruker snittet. Vi måler ikke vekt." },
     { h: "Hvordan vi bruker målingene", p: "Treneren bruker høyden til å justere belastningen (grønn, gul eller rød sone). Tallene vises aldri for laget. En spiller i gul eller rød sone er alltid med laget, men gjør mindre av det tyngste." },
     { h: "Si fra om vondt", p: "Det skal aldri koste plass eller spilletid å si fra om smerter. Spilleren sier fra først. Foreldre er velkommen til å ta kontakt." },
-    { h: "Samtykke og personvern", p: "Høyde, kroppssjekk og bilde av spilleren lagres bare når foresatte har gitt samtykke. Bare trenerteamet ser opplysningene. Kroppssjekken slettes etter 60 dager, og alt annet slettes når spilleren slutter på laget. Ta kontakt med treneren for å gi eller trekke samtykke." },
+    { h: "Samtykke og personvern", p: "Høyde, kroppssjekk og bilde av spilleren lagres bare når foresatte har gitt samtykke i appen. Bare trenerteamet ser opplysningene. Kroppssjekken slettes etter 60 dager, og alt annet slettes når spilleren slutter på laget. Dere gir og trekker samtykket selv under Min side. Trekker dere det, slettes opplysningene med en gang." },
   ],
 };
